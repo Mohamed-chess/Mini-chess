@@ -17,11 +17,61 @@ Built for Mohamed. Muse is his Jarvis; this is Muse's board.
 - **Local 2-player** — same device, pass and play, with a Flip button.
 - **Clocks** — none, 1, 3, 5 or 10 minutes, plus optional increment
   (0/1/2/5 seconds). In friend games the host's clock is the referee.
+- **Free Game Review / analysis** — see below. No account, no paywall.
+- **Drag and drop** — hold a piece and move it (mouse or touch); it lifts and
+  follows your cursor with legal targets highlighted, drops on a legal square
+  to move, snaps back otherwise. Click-to-move still works too.
 - Legal-move highlights, last-move and check highlighting, coordinates,
   captured pieces + material difference, move list in algebraic notation,
   promotion picker, undo (engine/local), resign, draw offers, sounds,
-  mobile-first board that fills the screen with big tap targets, proper
-  cburnett SVG pieces (also in captured-piece rows and the promotion picker).
+  proper cburnett SVG pieces (also in captured-piece rows and the promotion
+  picker).
+- **Desktop-first layout** (Mohamed plays on desktop): big board taking most
+  of the viewport height, vertical evaluation bar beside it, and a dark
+  right-hand sidebar with **Play / Moves / Analysis / Chat** tabs, in the
+  style of classic chess sites. Still usable on mobile, where it stacks.
+
+## Game Review & analysis (free, open source)
+
+Hit **Review game** any time (or on the game-over screen). Stockfish analyses
+every position in your browser (depth 13, ~450 ms per position, with a
+progress bar and Cancel; results are cached per position). If Stockfish can't
+load, the built-in engine analyses instead and the panel says so — it never
+claims Stockfish when the fallback is in use.
+
+You get, chess.com-Game-Review-style (inspired-by design; no Chess.com
+assets, logos or text):
+
+- **Accuracy %** for White and Black, and counts of every classification.
+- **Move classifications** with icons in the move list: Brilliant (!!),
+  Great (!), Best, Excellent, Good, Book, Inaccuracy (?!), Mistake (?),
+  Miss, Blunder (??).
+- **Evaluation graph** over the game — click it (or any move) to jump to that
+  position; first/prev/next/last buttons and ←/→/Home/End keys step through.
+- **Best-move arrow** on the board, an explanation per move ("Blunder — Nf3
+  was best"), the engine's principal variation in SAN, and opening-name
+  detection from a small built-in ECO table (common lines; early theory moves
+  are classified Book).
+- **Live analysis toggle**: evaluation bar, best-move arrow and top line
+  during engine/local games. It is disabled during a live friend game until
+  the game ends (fair play), and Review always works on a snapshot, so it can
+  never disturb — or leak to — a live game.
+- **Copy PGN / Copy FEN** from the Analysis tab.
+
+How the numbers work (also documented in `index.html`):
+
+- Evaluation is converted to win probability with a Lichess-style logistic
+  curve: `win% = 50 + 50 * (2 / (1 + exp(-0.00368208 * cp)) - 1)`.
+- A move is classified by win% lost versus the engine's best move:
+  Excellent ≤3, Good ≤6, Inaccuracy ≤11, Mistake ≤20, Blunder >20.
+  Best = the engine's top move (or ≤1 win% / ≤10 cp lost). Great = best move
+  when every alternative is ≥12 win% worse (MultiPV 2). Brilliant = a
+  best/near-best sacrifice of ≥2 points of material that keeps a healthy
+  position. Miss = a clearly winning position (≥80%) let slip to ≤65%
+  without becoming lost. Book = in the built-in opening table.
+- Per-move accuracy uses the Lichess formula
+  `103.1668 * exp(-0.04354 * win% lost) - 3.1669`, clamped to 0–100 and
+  averaged per player (Book moves count as 100).
 
 ## How to play with a friend
 
@@ -66,9 +116,10 @@ Staunton-style set used by Lichess and Wikipedia — embedded inline as SVG in
 images to break or hotlink. The cburnett artwork is multi-licensed by its
 author (GPLv2+, BSD and GFDL); this site uses it with attribution, sourced
 from [lichess-org/lila](https://github.com/lichess-org/lila/tree/master/public/piece/cburnett)
-(`public/piece/cburnett/`). The board is sized to fill the phone screen
-(full viewport width on mobile, most of the viewport height on desktop),
-with player bars/clocks compact above and below it.
+(`public/piece/cburnett/`). The layout is desktop-first: a large board
+(most of the viewport height) with a vertical eval bar and a dark sidebar
+(Play / Moves / Analysis / Chat); on mobile it stacks with the board near
+full width.
 Not affiliated with Chess.com or Lichess; no Chess.com branding or
 proprietary piece assets are used — the look is inspired by classic
 green-and-cream boards, the artwork is cburnett.
@@ -84,8 +135,8 @@ green-and-cream boards, the artwork is cburnett.
    **Branch: `main`**, folder **`/ (root)`**, then **Save**.
 5. Wait a minute, refresh the Pages settings page, and GitHub shows your URL:
    `https://<your-username>.github.io/muse-chess/`
-6. Open that URL on your phone, create a game, and send the link to a friend.
-   Tip: **Add to Home Screen** in your phone browser for an app-like icon.
+6. Open that URL on your desktop (or phone), create a game, and send the link
+   to a friend.
 
 Every future change is just: edit `index.html`, push/upload, Pages redeploys
 automatically.
@@ -115,4 +166,8 @@ browser windows/tabs, create a game in one, join with the code in the other.
   there is no matchmaking, ratings, accounts or saved game history.
 - Clocks are friendly-game accurate, not tournament-grade; the host is referee.
 - Stockfish loads from a CDN (~1.4 MB) on first engine use; the built-in
-  fallback covers failures.
+  fallback covers failures. Game Review of a long game takes a few seconds
+  (depth/time per position is capped, with progress + cancel).
+- Opening detection covers common lines only (small built-in table), and
+  Brilliant/Great detection is a documented heuristic, not Chess.com's
+  proprietary algorithm — classifications will differ in edge cases.
