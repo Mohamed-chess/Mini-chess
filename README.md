@@ -1,8 +1,11 @@
 # Muse Chess ♞
 
-A mini chess website — play online with a friend from anywhere, play against
-the engine, or play two-player on one device. Free, no account, no backend,
-no build step. Just static files, made to host on **GitHub Pages** (free tier).
+A free educational chess website and student computer science project —
+learn how the pieces move, opening principles, tactics and endgames, play
+online with a friend from anywhere, play against the engine, or play
+two-player on one device, then analyse the game with Stockfish. Free, no
+account, no backend, no build step. Just static files, made to host on
+**GitHub Pages** (free tier).
 
 Built for Mohamed. Muse is his Jarvis; this is Muse's board.
 
@@ -42,8 +45,51 @@ Built for Mohamed. Muse is his Jarvis; this is Muse's board.
   picker).
 - **Desktop-first layout** (Mohamed plays on desktop): big board taking most
   of the viewport height, vertical evaluation bar beside it, and a dark
-  right-hand sidebar with **Play / Moves / Analysis / Chat** tabs, in the
+  right-hand sidebar with **Play / Moves / Analysis / Chat / Learn** tabs, in the
   style of classic chess sites. Still usable on mobile, where it stacks.
+
+
+## Learn tab (educational section)
+
+The **Learn** tab is a genuine set of chess lessons written for this
+project, in collapsible sections so it never overwhelms the Play view:
+
+1. **How to play** — board setup, algebraic notation, how each piece moves
+   and captures (with cburnett SVG piece icons and approximate values),
+   check/checkmate/stalemate, castling, en passant, promotion, and the
+   draw rules implemented on the site (threefold/fivefold repetition,
+   fifty/75-move rules, insufficient material, stalemate, timeout vs
+   insufficient mating material).
+2. **Opening principles & common openings** — centre control, development,
+   castling, queen safety and rook connection, plus the Italian Game
+   (C50), Ruy Lopez (C60), Sicilian Najdorf (B90), Caro-Kann (B12),
+   Queen's Gambit (D06) and London System (D02) with ECO codes and the
+   ideas behind each.
+3. **Middlegame tactics** — fork, pin, skewer, discovered attack and
+   back-rank mate, each with a puzzle position and a hidden solution.
+4. **Endgame basics** — king-and-queen mate (including stalemate traps),
+   opposition, and practical endgame habits.
+5. **How Stockfish analysis works** — what Stockfish/NNUE is, evaluation in
+   centipawns, win %, what Brilliant/Great/Best/Excellent/Good/Book/
+   Inaccuracy/Mistake/Miss/Blunder mean, what accuracy % does and does not
+   tell you, and a step-by-step method for improving with Game Review.
+   Links to stockfishchess.org and Lichess Learn/Practice.
+6. **About this CS project** — a write-up suitable to show a computer
+   science teacher: HTML/CSS/JavaScript interface and incremental board
+   rendering, chess.js rules, Stockfish 19 Lite WebAssembly analysis
+   (parallel workers), PeerJS/WebRTC friend games with host validation,
+   and GitHub Pages static hosting, with open-source licence credits
+   (Stockfish GPL-3.0, chess.js BSD-2-Clause, cburnett pieces
+   GPLv2+/BSD/GFDL, PeerJS MIT).
+
+Most lessons have a **Try on board** button. Examples load into Local 2P
+practice (openings load with their move history, so the Moves tab and
+opening name work; tactic/endgame examples load from FEN). Loading an
+example never silently destroys a live game: if a game is in progress the
+site asks for confirmation first, and confirming during a friend game
+leaves that game and switches to Local 2P. The page title and meta
+description describe the educational purpose accurately:
+"Muse Chess — Learn Chess, Play Friends & Analyse Games with Stockfish".
 
 ## Game Review & analysis (free, open source)
 

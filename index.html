@@ -3,8 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Muse Chess — play online with friends</title>
-<meta name="description" content="Muse Chess: play chess online with a friend by room code or link, against the engine, or locally on one device. Free, no account.">
+<title>Muse Chess — Learn Chess, Play Friends &amp; Analyse Games with Stockfish</title>
+<meta name="description" content="Muse Chess is a free educational chess website and computer science project: learn how the pieces move, opening principles, tactics and endgames, play friends online or against Stockfish, and analyse every game with free Stockfish Game Review.">
+<meta name="keywords" content="learn chess, chess lessons, chess tactics, chess openings, Stockfish analysis, game review, computer science project, play chess online, educational chess">
+<meta property="og:title" content="Muse Chess — Learn Chess, Play Friends &amp; Analyse Games with Stockfish">
+<meta property="og:description" content="Learn chess, practise tactics and openings, play friends online, and understand your games with free open-source Stockfish analysis. A student computer science project.">
+<meta property="og:type" content="website">
 <meta name="theme-color" content="#0e1a33">
 <meta http-equiv="Cache-Control" content="no-cache">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
@@ -142,7 +146,7 @@
   .promoBtn .piece{width:100%;aspect-ratio:1/1}
   .promoBtn:active{background:var(--gold)}
 
-  .side-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px;background:#1f1d1b;padding:5px;border-radius:12px}
+  .side-tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:12px;background:#1f1d1b;padding:5px;border-radius:12px}
   .side-tab{border:0;background:transparent;color:#c9c3b8;border-radius:9px;padding:9px 2px;font-weight:800;font-size:13.5px;cursor:pointer}
   .side-tab.active{background:#81b64c;color:#fff}
   .controls-card .tab{background:#33302c;border-color:#45413c;color:#e8e4dc}
@@ -215,6 +219,47 @@
   .compare-diff{text-align:center;color:#a8a29a;font-size:12.5px;font-weight:700;padding:7px 0 3px}
   @media(max-width:560px){.compare-row{grid-template-columns:32px minmax(18px,1fr) 128px minmax(18px,1fr) 32px;gap:5px}
     .compare-head .acc{font-size:28px}}
+
+  /* Learn tab: genuine lessons, readable in the dark sidebar. */
+  .learn-intro{background:#1f1d1b;border:1px solid #3a3733;border-left:4px solid #81b64c;border-radius:12px;padding:12px;margin-bottom:10px}
+  .learn-intro h2{margin-top:0;font-size:19px}
+  .learn-intro p,.learn-card p,.learn-card li{color:#d8d3c8;line-height:1.55;font-size:14px}
+  .learn-nav{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+  .learn-nav a{color:#dce8cf;background:#33302c;border:1px solid #4a463f;border-radius:999px;padding:6px 10px;font-size:12.5px;font-weight:800;text-decoration:none}
+  .learn-nav a:hover{background:#81b64c;color:#fff}
+  details.learn-card{background:#1f1d1b;border:1px solid #3a3733;border-radius:13px;margin:9px 0;overflow:hidden}
+  details.learn-card>summary{cursor:pointer;list-style:none;padding:13px 14px;font-weight:900;color:#fff;font-size:15.5px}
+  details.learn-card>summary::-webkit-details-marker{display:none}
+  details.learn-card>summary::after{content:"+";float:right;color:#95c46a;font-size:19px;line-height:1}
+  details.learn-card[open]>summary::after{content:"–"}
+  .learn-body{padding:0 14px 14px}
+  .learn-body h3{color:#fff;font-size:15px;margin:16px 0 5px}
+  .learn-body h3:first-child{margin-top:2px}
+  .learn-body ul,.learn-body ol{padding-left:21px;margin:7px 0}
+  .learn-body li{margin:5px 0}
+  .learn-body a{color:#a9c98b;font-weight:700}
+  .piece-guide{display:grid;grid-template-columns:1fr;gap:8px;margin:10px 0}
+  .piece-row{display:grid;grid-template-columns:54px 1fr;gap:10px;align-items:center;background:#262421;border:1px solid #3a3733;border-radius:11px;padding:8px}
+  .piece-row .learn-piece{width:50px;height:50px;background:#eaeed2;border-radius:9px;padding:2px}
+  .piece-row .learn-piece .piece{width:100%;height:100%}
+  .piece-row b{color:#fff}
+  .piece-row p{margin:2px 0 0}
+  .lesson{border-top:1px solid #33302c;padding:11px 0 3px}
+  .lesson:first-of-type{border-top:0}
+  .lesson h4{margin:0 0 4px;color:#fff;font-size:14.5px}
+  .lesson p{margin:4px 0}
+  .moves-line{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#f5c86b!important;font-size:13px!important;overflow-wrap:anywhere}
+  .try-btn{margin:7px 0 9px;background:#81b64c;color:#fff;border:0;border-radius:10px;padding:9px 12px;font:inherit;font-size:13.5px;font-weight:900;cursor:pointer;box-shadow:0 3px 0 #5d8a37}
+  .try-btn:hover{background:#6da33e}
+  .solution{background:#262421;border:1px dashed #5d8a37;border-radius:10px;padding:8px 10px;margin:7px 0}
+  .solution summary{cursor:pointer;color:#a9c98b;font-weight:900;font-size:13.5px}
+  .class-guide{width:100%;border-collapse:collapse;font-size:13.5px;color:#d8d3c8}
+  .class-guide td{padding:7px 5px;border-top:1px solid #33302c;vertical-align:top;line-height:1.4}
+  .class-guide td:first-child{white-space:nowrap;font-weight:900;color:#fff;width:118px}
+  .tech-list{display:grid;gap:8px;margin:10px 0}
+  .tech{background:#262421;border:1px solid #3a3733;border-radius:11px;padding:10px}
+  .tech b{color:#fff}.tech p{margin:3px 0 0}
+  @media(max-width:560px){.side-tab{font-size:12px;padding:9px 1px}.piece-row{grid-template-columns:48px 1fr}.piece-row .learn-piece{width:44px;height:44px}}
 </style>
 </head>
 <body>
@@ -222,7 +267,7 @@
   <div class="logo" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" style="color-scheme:light only" width="45" height="45" viewBox="0 0 45 45"><g fill="none" fill-rule="evenodd" stroke="#000" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"><path fill="#fff" d="M22 10c10.5 1 16.5 8 16 29H15c0-9 10-6.5 8-21"/><path fill="#fff" d="M24 18c.38 2.91-5.55 7.37-8 9-3 2-2.82 4.34-5 4-1.042-.94 1.41-3.04 0-3-1 0 .19 1.23-1 2-1 0-4.003 1-4-4 0-2 6-12 6-12s1.89-1.9 2-3.5c-.73-.994-.5-2-.5-3 1-1 3 2.5 3 2.5h2s.78-1.992 2.5-3c1 0 1 3 1 3"/><path fill="#000" d="M9.5 25.5a.5.5 0 1 1-1 0 .5.5 0 1 1 1 0m5.433-9.75a.5 1.5 30 1 1-.866-.5.5 1.5 30 1 1 .866.5"/></g></svg></div>
   <div>
     <h1>Muse Chess</h1>
-    <p>Your Jarvis, on the board. Play a friend anywhere, or take on the engine.</p>
+    <p>Learn chess, play a friend anywhere, and analyse your games with Stockfish.</p>
   </div>
   <div class="pill" id="enginePill">Engine: loading&hellip;</div>
 </header>
@@ -275,6 +320,7 @@
       <button class="side-tab" data-side="moves" role="tab">Moves</button>
       <button class="side-tab" data-side="analysis" role="tab">Analysis</button>
       <button class="side-tab" data-side="chat" role="tab">Chat</button>
+      <button class="side-tab" data-side="learn" role="tab">Learn</button>
     </div>
     <div id="side-play">
     <div class="tabs" role="tablist">
@@ -441,11 +487,245 @@
     </div>
     <p class="hint" id="chatHint">Chat is for friend games &mdash; create or join one in the Play tab.</p>
     </div>
+
+    <div id="side-learn" class="hidden">
+      <div class="learn-intro">
+        <h2>Learn chess</h2>
+        <p>New to chess, or trying to stop hanging pieces? Start with how the pieces move, then opening principles, tactics and endgames. Use <b>Try on board</b> to load an example and play it out.</p>
+        <p>When you finish a game, open <b>Analysis</b> and run Game Review. Stockfish will show which moves were strong, where the game turned, and what you could have played instead.</p>
+        <nav class="learn-nav" aria-label="Chess lessons">
+          <a href="#learn-rules">Rules</a><a href="#learn-openings">Openings</a><a href="#learn-tactics">Tactics</a>
+          <a href="#learn-endgames">Endgames</a><a href="#learn-analysis">Analysis</a><a href="#learn-project">CS project</a>
+        </nav>
+      </div>
+
+      <details class="learn-card" id="learn-rules" open>
+        <summary>1. How to play</summary>
+        <div class="learn-body">
+          <h3>The board and the aim</h3>
+          <p>Chess is played on an 8 × 8 board. White moves first, then players alternate. Each player starts with 16 pieces: king, queen, two rooks, two bishops, two knights and eight pawns. The aim is <b>checkmate</b>: attack the enemy king so it cannot escape, capture the attacker, or block the attack.</p>
+          <p>Squares are named with a file letter and rank number, such as <b>e4</b>. Moves are written in algebraic notation: <b>Nf3</b> means knight to f3, <b>exd5</b> means the pawn from the e-file captures on d5, <b>O-O</b> is kingside castling, <b>+</b> means check and <b>#</b> means checkmate.</p>
+
+          <h3>How each piece moves</h3>
+          <div class="piece-guide">
+            <div class="piece-row"><div class="learn-piece" data-learn-piece="wK"></div><div><b>King — priceless</b><p>Moves one square in any direction. It cannot move into check or next to the other king.</p></div></div>
+            <div class="piece-row"><div class="learn-piece" data-learn-piece="wQ"></div><div><b>Queen — about 9 points</b><p>Moves any distance horizontally, vertically or diagonally. The strongest attacking piece, so do not bring it out too early where it can be chased.</p></div></div>
+            <div class="piece-row"><div class="learn-piece" data-learn-piece="wR"></div><div><b>Rook — about 5 points</b><p>Moves any distance horizontally or vertically. Rooks like open files and the seventh rank.</p></div></div>
+            <div class="piece-row"><div class="learn-piece" data-learn-piece="wB"></div><div><b>Bishop — about 3 points</b><p>Moves any distance diagonally and stays on the same colour square for the whole game.</p></div></div>
+            <div class="piece-row"><div class="learn-piece" data-learn-piece="wN"></div><div><b>Knight — about 3 points</b><p>Moves in an L shape: two squares one way, then one square sideways. Knights are the only pieces that can jump over others.</p></div></div>
+            <div class="piece-row"><div class="learn-piece" data-learn-piece="wP"></div><div><b>Pawn — 1 point</b><p>Moves forward one square, or two from its starting square. It captures one square diagonally forward. A pawn reaching the last rank promotes, usually to a queen.</p></div></div>
+          </div>
+          <p>Piece values are only a guide. A knight on a strong outpost can be better than a passive rook, and checkmate ends the game whatever the material count says.</p>
+
+          <h3>Check, checkmate and stalemate</h3>
+          <ul>
+            <li><b>Check:</b> your king is attacked. You must move the king, capture the attacker, or block the attack.</li>
+            <li><b>Checkmate:</b> your king is in check and has no legal escape. The game ends immediately.</li>
+            <li><b>Stalemate:</b> it is your turn, you are not in check, but you have no legal move. This is a draw, so be careful when you are winning by a lot.</li>
+          </ul>
+          <button type="button" class="try-btn" data-try-fen="7k/5Q2/6K1/8/8/8/8/8 b - - 0 1" data-try-title="Stalemate example" data-try-note="Black to move is not in check, but every king move is illegal — stalemate, so the game is drawn.">Try stalemate on board</button>
+
+          <h3>Special moves</h3>
+          <p><b>Castling</b> moves the king two squares towards a rook and places the rook on the other side. It is legal only if neither piece has moved, the squares between them are empty, the king is not in check, and the king does not pass through or land on an attacked square.</p>
+          <button type="button" class="try-btn" data-try-fen="r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1" data-try-title="Castling practice" data-try-note="White to move: try O-O or O-O-O and notice where the rook lands.">Try castling on board</button>
+          <p><b>En passant</b> is a special pawn capture. If an enemy pawn moves two squares and lands beside your pawn, you may capture it as if it had moved only one square — but only immediately on the next move.</p>
+          <button type="button" class="try-btn" data-try-fen="8/8/8/3Pp3/8/8/8/4K2k w - e6 0 1" data-try-title="En passant practice" data-try-note="White pawn on d5 can capture en passant: play dxe6.">Try en passant on board</button>
+          <p><b>Promotion:</b> a pawn reaching the eighth rank must become a queen, rook, bishop or knight. Queen is usually best; knight is sometimes chosen for a check or to avoid stalemate.</p>
+          <button type="button" class="try-btn" data-try-fen="8/2P5/8/8/8/8/k6K/8 w - - 0 1" data-try-title="Promotion practice" data-try-note="White to move: promote the c-pawn and choose the piece carefully.">Try promotion on board</button>
+
+          <h3>Draw rules used on this site</h3>
+          <ul>
+            <li><b>Threefold repetition:</b> if the same position occurs three times with the same player to move and same legal options, the player to move may claim a draw.</li>
+            <li><b>Fivefold repetition:</b> the fifth occurrence is an automatic draw.</li>
+            <li><b>Fifty-move rule:</b> after 50 moves by each side with no pawn move or capture, the player to move may claim a draw. At 75 moves it is automatic.</li>
+            <li><b>Insufficient material:</b> if neither side can possibly checkmate — for example king against king — the game is drawn.</li>
+            <li><b>Stalemate, agreement and timeout:</b> stalemate and agreed draws end the game; running out of time only loses if the opponent has enough material to checkmate.</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="learn-card" id="learn-openings">
+        <summary>2. Opening principles &amp; common openings</summary>
+        <div class="learn-body">
+          <h3>Five opening principles</h3>
+          <ol>
+            <li><b>Control the centre</b> with pawns and pieces, especially e4, d4, e5 and d5.</li>
+            <li><b>Develop knights and bishops</b> before moving the same piece repeatedly.</li>
+            <li><b>Castle early</b> to protect your king and connect your rooks.</li>
+            <li><b>Do not bring the queen out too soon</b> — it becomes a target and you lose time retreating.</li>
+            <li><b>Connect the rooks</b> and place them on open or half-open files.</li>
+          </ol>
+          <p>You do not need to memorise long opening lines. Understand the ideas, develop sensibly, and check for tactics before every move.</p>
+
+          <div class="lesson">
+            <h4>Italian Game (C50)</h4>
+            <p class="moves-line">1. e4 e5 2. Nf3 Nc6 3. Bc4</p>
+            <p>The bishop aims at f7, the weakest square near Black&rsquo;s king. White often plays c3 and d4 to build a strong centre.</p>
+            <button type="button" class="try-btn" data-try-moves="e4 e5 Nf3 Nc6 Bc4" data-try-title="Italian Game (C50)" data-try-note="Italian Game loaded. Black to move — develop a piece and think about castling.">Try Italian Game</button>
+          </div>
+          <div class="lesson">
+            <h4>Ruy Lopez (C60)</h4>
+            <p class="moves-line">1. e4 e5 2. Nf3 Nc6 3. Bb5</p>
+            <p>The bishop pressures the knight defending e5. It is one of the oldest and most respected openings in chess.</p>
+            <button type="button" class="try-btn" data-try-moves="e4 e5 Nf3 Nc6 Bb5" data-try-title="Ruy Lopez (C60)" data-try-note="Ruy Lopez loaded. Black often challenges the bishop with a6.">Try Ruy Lopez</button>
+          </div>
+          <div class="lesson">
+            <h4>Sicilian Defence (B20–B99)</h4>
+            <p class="moves-line">1. e4 c5</p>
+            <p>Black fights for d4 without copying White. The position becomes unbalanced, giving both sides winning chances. The Najdorf variation continues 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6 5. Nc3 a6.</p>
+            <button type="button" class="try-btn" data-try-moves="e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6" data-try-title="Sicilian Najdorf (B90)" data-try-note="Sicilian Najdorf loaded. White to move — develop and castle before attacking.">Try Sicilian Najdorf</button>
+          </div>
+          <div class="lesson">
+            <h4>Caro-Kann Defence (B12)</h4>
+            <p class="moves-line">1. e4 c6 2. d4 d5</p>
+            <p>A solid defence: Black challenges the centre while keeping the light-squared bishop free to develop outside the pawn chain.</p>
+            <button type="button" class="try-btn" data-try-moves="e4 c6 d4 d5" data-try-title="Caro-Kann Defence (B12)" data-try-note="Caro-Kann loaded. White to move — decide how to handle the tension on e4 and d5.">Try Caro-Kann</button>
+          </div>
+          <div class="lesson">
+            <h4>Queen&rsquo;s Gambit (D06)</h4>
+            <p class="moves-line">1. d4 d5 2. c4</p>
+            <p>White offers a pawn to deflect Black&rsquo;s central pawn and gain control of e4 and d5. Accepting the pawn is playable, but Black must develop quickly.</p>
+            <button type="button" class="try-btn" data-try-moves="d4 d5 c4" data-try-title="Queen's Gambit (D06)" data-try-note="Queen's Gambit loaded. Black to move — accept, decline, or defend d5?">Try Queen&rsquo;s Gambit</button>
+          </div>
+          <div class="lesson">
+            <h4>London System (D02)</h4>
+            <p class="moves-line">1. d4 d5 2. Bf4</p>
+            <p>A practical setup: develop the bishop outside the pawn chain, then Nf3, e3, c3 and castle. The same structure works against many Black replies.</p>
+            <button type="button" class="try-btn" data-try-moves="d4 d5 Bf4 Nf6 e3 e6 Nf3" data-try-title="London System (D02)" data-try-note="London System loaded. Black to move — challenge the centre before White completes the setup.">Try London System</button>
+          </div>
+        </div>
+      </details>
+
+      <details class="learn-card" id="learn-tactics">
+        <summary>3. Middlegame tactics</summary>
+        <div class="learn-body">
+          <p>Tactics are short forcing sequences that win material or deliver checkmate. Before moving, look for <b>checks, captures and threats</b> — for both sides.</p>
+
+          <div class="lesson">
+            <h4>Fork</h4>
+            <p>One piece attacks two targets at once. Knights are famous for forks because they attack in an L shape and cannot be blocked.</p>
+            <button type="button" class="try-btn" data-try-fen="r3k3/8/8/1N6/8/8/8/6K1 w - - 0 1" data-try-title="Knight fork puzzle" data-try-note="White to move: find the knight move that checks the king and attacks the rook.">Try fork puzzle</button>
+            <details class="solution"><summary>Show solution</summary><p><b>1. Nc7+</b> checks the king on e8 and attacks the rook on a8. After the king moves, White captures the rook.</p></details>
+          </div>
+
+          <div class="lesson">
+            <h4>Pin</h4>
+            <p>A pinned piece cannot move freely because a more valuable piece stands behind it. Here the bishop on g5 pins the knight on f6 against the queen on d8.</p>
+            <button type="button" class="try-btn" data-try-fen="r1bqkb1r/pppp1ppp/5n2/6B1/3P4/8/PPP1PPPP/RN1QKBNR w KQkq - 0 1" data-try-title="Pin example" data-try-note="White to move: the knight on f6 is pinned to the queen. How can White add pressure?">Try pin example</button>
+            <details class="solution"><summary>Show idea</summary><p>The knight cannot move without exposing the queen. White can increase pressure with moves such as <b>e3</b>, <b>Nf3</b> and <b>c4</b>, or attack the pinned piece again when the position allows.</p></details>
+          </div>
+
+          <div class="lesson">
+            <h4>Skewer</h4>
+            <p>A skewer is like a pin in reverse: the valuable piece is in front and must move, exposing the piece behind it.</p>
+            <button type="button" class="try-btn" data-try-fen="q7/k7/8/8/8/8/8/1R4K1 w - - 0 1" data-try-title="Skewer puzzle" data-try-note="White to move: check the king along the a-file and win the queen behind it.">Try skewer puzzle</button>
+            <details class="solution"><summary>Show solution</summary><p><b>1. Ra1+</b> checks the king on a7. The king must move away from the a-file, then <b>Rxa8</b> wins the queen.</p></details>
+          </div>
+
+          <div class="lesson">
+            <h4>Discovered attack</h4>
+            <p>Moving one piece uncovers an attack from a piece behind it. The moving piece can create a second threat at the same time.</p>
+            <button type="button" class="try-btn" data-try-fen="6k1/7p/8/8/4N3/3B4/8/6K1 w - - 0 1" data-try-title="Discovered attack puzzle" data-try-note="White to move: move the knight so the bishop attacks h7 while the knight creates another threat.">Try discovered attack</button>
+            <details class="solution"><summary>Show solution</summary><p><b>1. Nf6</b> uncovers the bishop&rsquo;s attack on h7 and the knight also attacks h7. Black cannot defend both threats easily.</p></details>
+          </div>
+
+          <div class="lesson">
+            <h4>Back-rank mate</h4>
+            <p>If a king is trapped behind its own pawns, a rook or queen reaching the back rank can be checkmate. Always consider giving your king an escape square with h3 or g3.</p>
+            <button type="button" class="try-btn" data-try-fen="6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1" data-try-title="Back-rank mate puzzle" data-try-note="White to move: mate in one on the back rank.">Try back-rank mate</button>
+            <details class="solution"><summary>Show solution</summary><p><b>1. Rd8#</b>. The pawns on f7, g7 and h7 block the king&rsquo;s escape.</p></details>
+          </div>
+        </div>
+      </details>
+
+      <details class="learn-card" id="learn-endgames">
+        <summary>4. Endgame basics</summary>
+        <div class="learn-body">
+          <h3>King and queen against king</h3>
+          <p>Use the queen to shrink the enemy king&rsquo;s box, bring your own king closer, then mate on the edge. Avoid stalemate: always leave the defending king a legal move until the final checkmate.</p>
+          <button type="button" class="try-btn" data-try-fen="8/8/8/4k3/8/8/3Q4/4K3 w - - 0 1" data-try-title="King and queen mate practice" data-try-note="White to move: box the black king towards the edge, bring your king up, and mate without stalemating.">Practise queen mate</button>
+
+          <h3>Opposition</h3>
+          <p>When kings face each other with one square between them, the player who does <b>not</b> have to move has the opposition. The other king must step aside, letting the first king advance. Opposition matters in pawn endgames because kings become fighting pieces.</p>
+          <button type="button" class="try-btn" data-try-fen="8/8/8/4k3/8/8/4P3/4K3 w - - 0 1" data-try-title="Opposition practice" data-try-note="White to move: the kings are not yet in opposition. Try to gain it and escort the pawn.">Practise opposition</button>
+
+          <h3>Endgame habits</h3>
+          <ul>
+            <li>Activate your king — in the endgame it is a strong piece, not just something to protect.</li>
+            <li>Push passed pawns, especially when they are supported by your king.</li>
+            <li>Put rooks behind passed pawns, whether they are yours or your opponent&rsquo;s.</li>
+            <li>Trade pieces when you are ahead in material; keep pieces when you need counterplay.</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="learn-card" id="learn-analysis">
+        <summary>5. How Stockfish analysis works</summary>
+        <div class="learn-body">
+          <h3>What is Stockfish?</h3>
+          <p><a href="https://stockfishchess.org/" target="_blank" rel="noopener">Stockfish</a> is a free, open-source chess engine released under the GPL. It searches millions of positions and evaluates them with a neural network called NNUE, trained to judge which side is better. Muse Chess runs Stockfish 19 Lite in your browser using WebAssembly; if it cannot load, the site clearly labels the fallback engine instead.</p>
+
+          <h3>Evaluation, centipawns and win %</h3>
+          <p>The evaluation bar shows who is better from White&rsquo;s point of view. <b>+1.0</b> means White is better by about one pawn; <b>-2.5</b> means Black is better by about two and a half pawns. Engines measure this in <b>centipawns</b>: 100 centipawns = one pawn. <b>M3</b> means checkmate in three moves.</p>
+          <p>Game Review converts the evaluation into a <b>win percentage</b>. A move that drops your win chance from 70% to 45% is a serious mistake even if you did not lose a piece immediately.</p>
+
+          <h3>What the move labels mean</h3>
+          <table class="class-guide">
+            <tr><td><span class="cls cls-brilliant">!!</span> Brilliant</td><td>A best or near-best move that sacrifices material for a strong attack or positional gain.</td></tr>
+            <tr><td><span class="cls cls-great">!</span> Great</td><td>The best move when the alternatives are much worse — often the only move that saves or wins the game.</td></tr>
+            <tr><td><span class="cls cls-best">★</span> Best</td><td>Stockfish&rsquo;s top choice, or effectively equal to it.</td></tr>
+            <tr><td><span class="cls cls-excellent">✓</span> Excellent</td><td>A very strong move that loses almost no win chance.</td></tr>
+            <tr><td><span class="cls cls-good">✓</span> Good</td><td>A sensible move with only a small loss compared with the best move.</td></tr>
+            <tr><td><span class="cls cls-book">📖</span> Book</td><td>A known opening move from established theory.</td></tr>
+            <tr><td><span class="cls cls-inaccuracy">?!</span> Inaccuracy</td><td>Not losing by itself, but it gives the opponent an easier game.</td></tr>
+            <tr><td><span class="cls cls-mistake">?</span> Mistake</td><td>A clear error that significantly worsens your position.</td></tr>
+            <tr><td><span class="cls cls-miss">✕</span> Miss</td><td>You had a clearly winning chance and let most of it slip.</td></tr>
+            <tr><td><span class="cls cls-blunder">??</span> Blunder</td><td>A serious error, often losing material or allowing checkmate.</td></tr>
+          </table>
+
+          <h3>Accuracy %</h3>
+          <p>Accuracy estimates how close your moves were to the engine&rsquo;s choices. It is not a school grade: 85% in a sharp tactical game can be excellent, while 95% in a quiet game where both players trade everything may mean less. Compare accuracy with the position difficulty and, most importantly, study the turning points.</p>
+
+          <h3>How to improve with Game Review</h3>
+          <ol>
+            <li>First, without the engine, write down where you think the game went wrong.</li>
+            <li>Run Review and find the first Mistake, Miss or Blunder — not just the final losing move.</li>
+            <li>Look at the best-move arrow and ask: what threat did I miss, and what pattern should I recognise next time?</li>
+            <li>Replay that position against the engine from the better move.</li>
+            <li>Pick one lesson per game, such as “check back-rank mates” or “castle before attacking”.</li>
+          </ol>
+          <p>More free learning: <a href="https://lichess.org/learn" target="_blank" rel="noopener">Lichess Learn</a>, <a href="https://lichess.org/practice" target="_blank" rel="noopener">Lichess Practice</a> and <a href="https://stockfishchess.org/" target="_blank" rel="noopener">Stockfish</a>.</p>
+        </div>
+      </details>
+
+      <details class="learn-card" id="learn-project">
+        <summary>6. About this CS project</summary>
+        <div class="learn-body">
+          <p>Muse Chess is a student computer science project: a free educational chess website that runs entirely in the browser and is hosted as static files on GitHub Pages. There is no account system and no custom server storing games.</p>
+          <div class="tech-list">
+            <div class="tech"><b>HTML, CSS and JavaScript</b><p>The interface, responsive desktop-first layout, board rendering, drag-and-drop pieces, clocks, chat, lessons and Game Review display. The 64 board squares are built once and only changed squares repaint, keeping dragging smooth.</p></div>
+            <div class="tech"><b>chess.js</b><p>An open-source JavaScript chess library used for legal move generation, check/checkmate/stalemate detection, algebraic notation, FEN positions and PGN. The site adds FIDE draw-claim logic for threefold repetition, the fifty-move rule, fivefold repetition and the 75-move rule.</p></div>
+            <div class="tech"><b>Stockfish 19 Lite WebAssembly</b><p>The open-source Stockfish engine compiled to WebAssembly so it can analyse positions locally in the browser. Game Review distributes positions across up to four engine workers in parallel, caches results, and classifies moves by win-percentage loss.</p></div>
+            <div class="tech"><b>PeerJS and WebRTC</b><p>Friend games connect browser-to-browser. PeerJS provides free signalling to introduce the two browsers; after that, moves and chat travel over a WebRTC data channel. The host validates draw claims and acts as clock referee so both screens agree.</p></div>
+            <div class="tech"><b>GitHub Pages</b><p>Free static hosting. Because the site is one HTML file plus a README, it can be opened from any device with the public link and does not need a database or paid server.</p></div>
+          </div>
+          <h3>Open-source credits and licences</h3>
+          <ul>
+            <li><a href="https://stockfishchess.org/" target="_blank" rel="noopener">Stockfish</a> — GPL-3.0. Browser build: Stockfish.js 19 Lite.</li>
+            <li><a href="https://github.com/jhlywa/chess.js" target="_blank" rel="noopener">chess.js</a> — BSD-2-Clause.</li>
+            <li>cburnett chess pieces by Colin M.L. Burnett — GPLv2+ / BSD / GFDL, via Lichess.</li>
+            <li><a href="https://peerjs.com/" target="_blank" rel="noopener">PeerJS</a> — MIT licence.</li>
+          </ul>
+          <p>Not affiliated with Chess.com or Lichess. No Chess.com assets, logos or text are used; the layout is inspired by classic chess-site sidebars, while the lessons and explanations here are written for this project.</p>
+        </div>
+      </details>
+    </div>
+
   </section>
 </main>
 
 <footer>
-  Muse Chess &mdash; built for Mohamed. Rules by <a href="https://github.com/jhlywa/chess.js">chess.js</a> (BSD-2-Clause).
+  Muse Chess &mdash; a free educational chess and computer science project built for Mohamed. Learn chess in the Learn tab, play friends, and analyse games with Stockfish. Rules by <a href="https://github.com/jhlywa/chess.js">chess.js</a> (BSD-2-Clause).
   Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19 Lite</a> (Stockfish 19, GPL-3.0, single-threaded WASM, no COOP/COEP headers needed) loaded from CDN when available, otherwise Stockfish 10, otherwise a small built-in engine in this page. The engine pill always names the engine actually running.
   Friend games use <a href="https://peerjs.com">PeerJS</a> (MIT) free cloud signalling + WebRTC; moves go browser-to-browser.
   Pieces: cburnett set by Colin M.L. Burnett (GPLv2+ / BSD / GFDL), via Lichess, embedded inline. Game Review analysis is free and runs locally with Stockfish; classification/accuracy formulas are documented in the README. Desktop-first layout inspired by classic chess-site sidebars. Not affiliated with Chess.com or Lichess; no Chess.com assets, logos or text are used. Hosted free on GitHub Pages.
@@ -589,6 +869,7 @@ let resultReason = '';    // e.g. 'threefold repetition', 'fifty-move rule'
 let moveHistory = [];              // verbose moves from chess.js
 let pendingPromo = null;           // {from,to}
 let engineThinking = false;
+let lessonNote = '';
 let soundOn = true;
 /* Analysis / Game Review state. Review works on a snapshot (fens+moves) so a
    live friend game underneath is never disturbed and nothing is sent to the opponent. */
@@ -889,6 +1170,7 @@ function renderPanels() {
     status = who + ' to move' + ((chess.isCheck ? chess.isCheck() : chess.inCheck()) ? ' — check!' : '');
     if (mode === 'engine') sub = turn === humanColour ? 'Your move.' : '';
     if (mode === 'friend') sub = turn === humanColour ? 'Your move.' : 'Waiting for ' + oppDisplayName() + '…';
+    if (mode === 'local' && lessonNote) sub = lessonNote;
   }
   const statusKey = status + '|' + sub;
   if (statusKey !== panelCache.status) {
@@ -1119,6 +1401,7 @@ function doMove(moveObj, source) {
   try { mv = chess.move(moveObj); } catch (e) { mv = null; }
   if (!mv) { if (source === 'remote') requestSync(); return null; }
   moveHistory.push(mv);
+  lessonNote = '';
   lastMove = { from: mv.from, to: mv.to };
   selected = null; legalForSelected = [];
   if (timeControl > 0) {
@@ -1235,7 +1518,7 @@ function resetGame(keepNet) {
   analysis.liveResult = null; analysis.liveFen = null;
   chess = new Chess();
   moveHistory = []; lastMove = null; selected = null; legalForSelected = [];
-  gameOver = false; resultText = ''; resultCode = ''; resultReason = ''; engineThinking = false; flagClaimed = false;
+  gameOver = false; resultText = ''; resultCode = ''; resultReason = ''; engineThinking = false; flagClaimed = false; lessonNote = '';
   panelCache.claim = ''; panelCache.moves = ''; panelCache.cap = ''; panelCache.status = '';
   timeControl = parseInt($('timeSel').value, 10);
   increment = parseInt($('incSel').value, 10);
@@ -2152,7 +2435,7 @@ function snapshotGame() {
 }
 function showSide(name) {
   document.querySelectorAll('.side-tab').forEach(t => t.classList.toggle('active', t.dataset.side === name));
-  for (const n of ['play', 'moves', 'analysis', 'chat'])
+  for (const n of ['play', 'moves', 'analysis', 'chat', 'learn'])
     $('side-' + n).classList.toggle('hidden', n !== name);
 }
 document.querySelectorAll('.side-tab').forEach(t =>
@@ -2745,6 +3028,89 @@ $('copyPgnBtn').addEventListener('click', e => copyText(currentPgn(), e.target, 
 $('copyFenBtn').addEventListener('click', e =>
   copyText(analysis.active ? analysis.fens[analysis.viewIndex] : chess.fen(), e.target, 'Copy FEN'));
 
+
+/* ============================== learn tab ============================== */
+/* Lesson examples load into Local 2P/analysis-style play. They never load
+   into a live friend game: if a game is in progress the user must confirm,
+   and confirming a friend game disconnects it first (setMode('local')). */
+function populateLearnPieces() {
+  document.querySelectorAll('[data-learn-piece]').forEach(el => {
+    const code = el.dataset.learnPiece;
+    el.innerHTML = pieceSvg(code[0], code[1].toLowerCase());
+  });
+}
+function gameInProgressForLesson() {
+  return analysis.reviewing || (mode === 'friend' && net.connected) ||
+    (!gameOver && moveHistory.length > 0);
+}
+function loadLessonPosition(btn) {
+  const title = btn.dataset.tryTitle || 'Lesson position';
+  if (gameInProgressForLesson()) {
+    const warning = mode === 'friend' && net.connected
+      ? 'Load "' + title + '" on the board? This will leave your live friend game and switch to Local 2P practice.'
+      : 'Load "' + title + '" on the board? This will replace the game in progress with Local 2P practice.';
+    if (!confirm(warning)) return;
+  }
+  exitAnalysis(true);
+  setMode('local'); // resets to a fresh local game; also disconnects friend mode
+  try {
+    if (btn.dataset.tryFen) {
+      chess = new Chess(btn.dataset.tryFen);
+      moveHistory = [];
+      lastMove = null;
+    } else if (btn.dataset.tryMoves) {
+      chess = new Chess();
+      moveHistory = [];
+      for (const san of btn.dataset.tryMoves.split(/\s+/).filter(Boolean)) {
+        const mv = chess.move(san);
+        if (!mv) throw new Error('Illegal lesson move: ' + san);
+        moveHistory.push(mv);
+      }
+      lastMove = moveHistory.length
+        ? { from: moveHistory[moveHistory.length - 1].from, to: moveHistory[moveHistory.length - 1].to }
+        : null;
+    }
+  } catch (e) {
+    resetGame(true);
+    $('substatus').textContent = 'That lesson position could not be loaded.';
+    return;
+  }
+  orientation = chess.turn();
+  humanColour = chess.turn();
+  selected = null; legalForSelected = [];
+  gameOver = false; resultText = ''; resultCode = ''; resultReason = '';
+  engineThinking = false; flagClaimed = false;
+  timeControl = 0; increment = 0; clocks = { w: 0, b: 0 }; clockRunning = false; lastTick = null;
+  analysis.classes = []; analysis.results = []; analysis.moves = []; analysis.fens = []; analysis.opening = '';
+  analysis.liveResult = null; analysis.liveFen = null;
+  panelCache.claim = ''; panelCache.moves = ''; panelCache.cap = ''; panelCache.status = ''; panelCache.opening = '';
+  lessonNote = btn.dataset.tryNote || (title + ' loaded in Local 2P practice.');
+  if (chess.isCheckmate()) {
+    gameOver = true;
+    resultText = 'Checkmate — ' + (chess.turn() === 'w' ? 'Black' : 'White') + ' wins.';
+    resultCode = chess.turn() === 'w' ? '0-1' : '1-0'; resultReason = 'checkmate';
+  } else if (chess.isStalemate()) {
+    gameOver = true; resultText = 'Draw — stalemate';
+    resultCode = '1/2-1/2'; resultReason = 'stalemate';
+  } else if (chess.isInsufficientMaterial()) {
+    gameOver = true; resultText = 'Draw — insufficient material';
+    resultCode = '1/2-1/2'; resultReason = 'insufficient material';
+  }
+  $('resultOverlay').classList.remove('show');
+  render();
+  if (window.innerWidth < 920) {
+    document.querySelector('.board-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+populateLearnPieces();
+document.querySelectorAll('[data-try-fen], [data-try-moves]').forEach(btn =>
+  btn.addEventListener('click', () => loadLessonPosition(btn)));
+document.querySelectorAll('.learn-nav a').forEach(a =>
+  a.addEventListener('click', () => {
+    const target = document.querySelector(a.getAttribute('href'));
+    if (target && target.tagName === 'DETAILS') target.open = true;
+  }));
+
 /* ============================== init ============================== */
 try {
   const saved = JSON.parse(localStorage.getItem('muse-chess-settings') || '{}');
@@ -2786,7 +3152,7 @@ if (roomParam) {
 // Exposed for debugging/tests in the console.
 window.__museChess = { get chess() { return chess; }, evaluate, builtInMove, Chess, cleanPlayerName, friendDisplayNames, net,
   classifyMove, winPctFromCp, moveAccuracy, detectOpening, isBookMove, nextReviewIndex, squareFromRect, analysis, startReview, startPlayback, pausePlayback,
-  positionKeyFromFen, countRepetitions, drawClaimState, hasMatingMaterial, timeoutResult, runWorkerPool, claimDraw, currentDrawState };
+  positionKeyFromFen, countRepetitions, drawClaimState, hasMatingMaterial, timeoutResult, runWorkerPool, claimDraw, currentDrawState, loadLessonPosition };
 </script>
 </body>
 </html>
