@@ -28,7 +28,9 @@ Built for Mohamed. Muse is his Jarvis; this is Muse's board.
 - **Free Game Review / analysis** — see below. No account, no paywall.
 - **Drag and drop** — hold a piece and move it (mouse or touch); it lifts and
   follows your cursor with legal targets highlighted, drops on a legal square
-  to move, snaps back otherwise. Click-to-move still works too.
+  to move, snaps back otherwise. Click-to-move still works too. Dragging is
+  transform-only (`translate3d` in `requestAnimationFrame`, cached board rect,
+  no drop-shadow filters, no board re-render on pickup) so it stays smooth.
 - Legal-move highlights, last-move and check highlighting, coordinates,
   captured pieces + material difference, move list in algebraic notation,
   promotion picker, undo (engine/local), resign, draw offers, sounds,
@@ -42,8 +44,15 @@ Built for Mohamed. Muse is his Jarvis; this is Muse's board.
 ## Game Review & analysis (free, open source)
 
 Hit **Review game** any time (or on the game-over screen). Stockfish analyses
-every position in your browser (depth 13, ~450 ms per position, with a
-progress bar and Cancel; results are cached per position). If Stockfish can't
+every position in your browser (depth 14, ~500 ms per position, with a
+progress bar and Cancel; results are cached per position). The board follows
+the analysis position-by-position, critical positions (blunders, misses,
+brilliant/great candidates) are then deep-checked at depth 17, and when the
+review finishes the board **plays through the game automatically** — Play/Pause
+button, Slow/Normal/Fast speed, classification badge on the moved piece,
+best-move arrow, eval bar, move-list highlight with auto-scroll, eval-graph
+cursor and per-move explanation all move in sync. Clicking a move, the graph,
+nav buttons or arrow keys pauses playback and jumps there. If Stockfish can't
 load, the built-in engine analyses instead and the panel says so — it never
 claims Stockfish when the fallback is in use.
 
@@ -101,11 +110,21 @@ network (e.g. mobile data vs Wi-Fi) usually fixes it.
 
 ## Engine
 
-The site first tries to load **Stockfish 10** — the open-source Stockfish
-engine compiled to JavaScript
-([stockfish.js](https://github.com/niklasf/stockfish.js), GPL-3.0) — from the
-cdnjs CDN, running in a Web Worker and spoken to over the UCI protocol.
-Difficulty levels set Stockfish's *Skill Level* option plus search depth/time.
+Stockfish is the best open-source chess engine (GPLv3, top of CCRL/TCEC,
+powers Lichess and Chess.com analysis), so that is what analyses your games.
+The site first loads **Stockfish 19 Lite** — Stockfish 19 compiled to
+single-threaded WebAssembly by Nathan Rugg
+([nmrugg/stockfish.js](https://github.com/nmrugg/stockfish.js), GPL-3.0;
+npm package `stockfish@19.0.2`, files
+`bin/stockfish-19-lite-single.js` + `.wasm`, ~1.85 MB with the NNUE net
+embedded) from the unpkg CDN. Single-threaded means it needs no
+COOP/COEP headers and no SharedArrayBuffer, so it works on GitHub Pages;
+the full Stockfish 19 net is ~99 MB, far too heavy to download per visit,
+so Lite is the right browser build — still vastly stronger than the old
+pre-NNUE Stockfish 10. It runs in a Web Worker (Blob wrapper, wasm URL in
+the worker hash) over UCI; difficulty levels set *Skill Level* + depth/time.
+Fallback chain: Stockfish 19 Lite → Stockfish 10 asm.js (cdnjs) → built-in
+engine, and the header pill always names the engine actually running.
 
 If Stockfish can't load (CDN blocked, very old browser, timeout), the site
 falls back to a small **built-in engine written in this page**: alpha-beta
@@ -173,7 +192,7 @@ browser windows/tabs, create a game in one, join with the code in the other.
 - Friend games are peer-to-peer: both players must keep the page open, and
   there is no matchmaking, ratings, accounts or saved game history.
 - Clocks are friendly-game accurate, not tournament-grade; the host is referee.
-- Stockfish loads from a CDN (~1.4 MB) on first engine use; the built-in
+- Stockfish 19 Lite loads from a CDN (~1.85 MB wasm) on first engine use; the built-in
   fallback covers failures. Game Review of a long game takes a few seconds
   (depth/time per position is capped, with progress + cancel).
 - Opening detection covers common lines only (small built-in table), and

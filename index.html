@@ -73,13 +73,13 @@
   .sq.draggable{cursor:grab}.sq.draggable:active{cursor:grabbing}
   .sq.drag-source .piece{opacity:.35}
   .sq.drop-hover{box-shadow:inset 0 0 0 5px rgba(129,182,76,.95)}
-  #dragGhost{position:fixed;z-index:60;pointer-events:none;display:none;line-height:0;
-    filter:drop-shadow(0 10px 14px rgba(0,0,0,.45));transform:translate(-50%,-50%) scale(1.06)}
+  #dragGhost{position:fixed;left:0;top:0;z-index:60;pointer-events:none;display:none;line-height:0;
+    will-change:transform;contain:layout style}
   #dragGhost .piece{width:100%;height:100%}
   .sq.light{background:var(--light-sq)} .sq.dark{background:var(--dark-sq)}
   .piece{display:block;line-height:0;pointer-events:none}
   .piece svg{width:100%;height:100%;display:block}
-  .sq .piece{width:94%;height:94%;filter:drop-shadow(0 2px 2px rgba(0,0,0,.28))}
+  .sq .piece{width:94%;height:94%}
   .avatar .piece{width:100%;height:100%}
   .logo svg{width:100%;height:100%;display:block}
   .sq.lastmove{box-shadow:inset 0 0 0 100px var(--hl)}
@@ -165,6 +165,10 @@
   .progress>div{height:100%;background:#81b64c;width:0;transition:width .2s}
   .navrow{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}
   .navrow button{font-size:18px;padding:8px 0}
+  .cls-badge{position:absolute;top:2px;right:2px;z-index:6;display:grid;place-items:center;min-width:24px;height:24px;padding:0 4px;border-radius:50%;font-size:11px;font-weight:900;color:#fff;box-shadow:0 1px 4px rgba(0,0,0,.45);pointer-events:none}
+  .playbackrow{display:flex;gap:8px;align-items:center;margin:8px 0}
+  .playbackrow select{flex:0 0 118px;min-width:118px}
+  #reviewCounter{font-size:13px;font-weight:800;color:#c9c3b8;white-space:nowrap}
   .explain{background:#1f1d1b;border-left:4px solid #81b64c;border-radius:8px;padding:10px 12px;font-size:14px;line-height:1.5;min-height:58px}
   .explain .pv{color:#a8a29a;font-size:12.5px;word-break:break-word}
   .switch{display:flex;align-items:center;gap:8px;font-weight:800;color:#e8e4dc;cursor:pointer}
@@ -254,7 +258,7 @@
           <option value="random">Random</option>
         </select>
       </div>
-      <p class="hint" id="engineNote">Trying to load Stockfish 10 (open source) in your browser&hellip; if it can&rsquo;t load, a built-in Muse engine plays instead.</p>
+      <p class="hint" id="engineNote">Trying to load Stockfish 19 Lite (open source) in your browser&hellip; fallbacks are Stockfish 10, then a built-in Muse engine.</p>
     </div>
 
     <div id="panel-friend" class="hidden">
@@ -346,6 +350,15 @@
         <h2>Evaluation</h2>
         <svg id="evalGraph" viewBox="0 0 320 92" preserveAspectRatio="none" role="img" aria-label="Evaluation graph"></svg>
       </div>
+      <div class="playbackrow">
+        <button class="btn gold grow" id="reviewPlayBtn" disabled>&#9654; Play review</button>
+        <select id="reviewSpeedSel" aria-label="Review playback speed">
+          <option value="1800">Slow</option>
+          <option value="1200" selected>Normal</option>
+          <option value="700">Fast</option>
+        </select>
+        <span id="reviewCounter"></span>
+      </div>
       <div class="navrow">
         <button class="btn ghost" id="navFirst" title="First position (Home)">&#124;&lt;</button>
         <button class="btn ghost" id="navPrev" title="Previous move (Left arrow)">&lt;</button>
@@ -377,7 +390,7 @@
 
 <footer>
   Muse Chess &mdash; built for Mohamed. Rules by <a href="https://github.com/jhlywa/chess.js">chess.js</a> (BSD-2-Clause).
-  Engine: <a href="https://github.com/niklasf/stockfish.js">Stockfish.js 10</a> (GPL-3.0) loaded from CDN when available, otherwise a small built-in engine in this page.
+  Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19 Lite</a> (Stockfish 19, GPL-3.0, single-threaded WASM, no COOP/COEP headers needed) loaded from CDN when available, otherwise Stockfish 10, otherwise a small built-in engine in this page. The engine pill always names the engine actually running.
   Friend games use <a href="https://peerjs.com">PeerJS</a> (MIT) free cloud signalling + WebRTC; moves go browser-to-browser.
   Pieces: cburnett set by Colin M.L. Burnett (GPLv2+ / BSD / GFDL), via Lichess, embedded inline. Game Review analysis is free and runs locally with Stockfish; classification/accuracy formulas are documented in the README. Desktop-first layout inspired by classic chess-site sidebars. Not affiliated with Chess.com or Lichess; no Chess.com assets, logos or text are used. Hosted free on GitHub Pages.
 </footer>
@@ -428,7 +441,7 @@ let engineThinking = false;
 let soundOn = true;
 /* Analysis / Game Review state. Review works on a snapshot (fens+moves) so a
    live friend game underneath is never disturbed and nothing is sent to the opponent. */
-const analysis = { active:false, reviewing:false, cancel:false, viewIndex:0,
+const analysis = { active:false, reviewing:false, cancel:false, viewIndex:0, playing:false, playTimer:null, graphPts:[],
   moves:[], fens:[], results:[], classes:[], live:false, liveResult:null, liveFen:null, opening:'' };
 const analysisCache = new Map(); // fen -> engine result at review depth
 
@@ -468,6 +481,7 @@ function displayChess() {
 function displayMoves() {
   return analysis.active ? analysis.moves.slice(0, analysis.viewIndex) : moveHistory;
 }
+let squareEls = new Map();
 function render() {
   const dc = displayChess();
   const board = dc.board(); // [rank8..rank1][file a..h], {type,color}|null
@@ -481,7 +495,7 @@ function render() {
     }
   }
   const targets = new Map(legalForSelected.map(m => [m.to, m]));
-  boardEl.innerHTML = '';
+  boardEl.innerHTML = ''; squareEls = new Map();
   const ranks = orientation === 'w' ? [7,6,5,4,3,2,1,0] : [0,1,2,3,4,5,6,7];
   const files = orientation === 'w' ? [0,1,2,3,4,5,6,7] : [7,6,5,4,3,2,1,0];
   for (const rank of ranks) {
@@ -510,10 +524,18 @@ function render() {
         d.className = piece ? 'ring' : 'dot'; btn.appendChild(d);
       }
       if (piece) btn.insertAdjacentHTML('beforeend', pieceSvg(piece.color, piece.type));
+      if (analysis.active && analysis.viewIndex > 0 && analysis.classes[analysis.viewIndex - 1] &&
+          analysis.moves[analysis.viewIndex - 1].to === sq) {
+        const c = analysis.classes[analysis.viewIndex - 1];
+        const badge = document.createElement('span');
+        badge.className = 'cls-badge cls-' + c.key; badge.textContent = c.icon;
+        badge.title = c.label; btn.appendChild(badge);
+      }
       if (piece && canDragPiece(piece)) btn.classList.add('draggable');
       if (drag && drag.active && drag.from === sq) btn.classList.add('drag-source');
       btn.addEventListener('pointerdown', e => onPointerDown(e, sq));
       btn.addEventListener('click', () => onSquareTap(sq));
+      squareEls.set(sq, btn);
       boardEl.appendChild(btn);
     }
   }
@@ -653,6 +675,7 @@ function renderPanels() {
       if (ply < shownMoves.length) enterAnalysisView(ply + 1);
     }));
     if (!analysis.active) mv.scrollTop = mv.scrollHeight;
+    else { const curEl = mv.querySelector('td.cur'); if (curEl) mv.scrollTop = Math.max(0, curEl.offsetTop - mv.clientHeight / 2); }
   }
   const opening = detectOpening(shownMoves.map(m => m.san));
   $('openingName').textContent = 'Opening: ' + (opening ? opening.name + (opening.eco ? ' (' + opening.eco + ')' : '') : '—');
@@ -697,17 +720,21 @@ function onSquareTap(sq) {
 
 
 /* ============================== drag and drop ==============================
-   Hold a piece and move it (mouse or touch, Pointer Events). The piece lifts
-   into a ghost that follows the cursor, legal targets stay highlighted, a
-   legal drop moves, anything else snaps back. A plain click still selects /
-   moves exactly as before (click-to-move fallback). */
-let drag = null; // {from, piece, startX, startY, active, hoverSq}
+   Hold a piece and move it (mouse or touch, Pointer Events).
+   Lag fix: the old version called getBoundingClientRect() and set left/top
+   (layout) on EVERY pointermove, repainted a large drop-shadow filter on
+   the ghost SVG, and rebuilt all 64 squares on pointerdown. Now: board rect
+   is cached once at drag start, the ghost moves only via transform
+   (translate3d, compositor-only) inside requestAnimationFrame, there is no
+   filter on the ghost or board pieces, hover uses cached square elements
+   and only changes when the square changes, and selecting a piece updates
+   dots/highlights in place instead of re-rendering the board. */
+let drag = null; // {from,piece,startX,startY,x,y,active,hoverSq,rect,size,legalSet,raf,pointerId}
 function canDragPiece(piece) {
   return myTurn() && piece && piece.color === chess.turn() &&
     (mode === 'local' || piece.color === humanColour);
 }
-function squareFromPoint(clientX, clientY) {
-  const rect = boardEl.getBoundingClientRect();
+function squareFromRect(rect, clientX, clientY) {
   const fx = Math.floor((clientX - rect.left) / rect.width * 8);
   const fy = Math.floor((clientY - rect.top) / rect.height * 8);
   if (fx < 0 || fx > 7 || fy < 0 || fy > 7) return null;
@@ -715,59 +742,77 @@ function squareFromPoint(clientX, clientY) {
   const rank = orientation === 'w' ? 7 - fy : fy;
   return squareName(file, rank);
 }
-function moveGhost(clientX, clientY) {
-  const ghost = $('dragGhost');
-  const size = boardEl.getBoundingClientRect().width / 8;
-  ghost.style.width = size + 'px'; ghost.style.height = size + 'px';
-  ghost.style.left = clientX + 'px'; ghost.style.top = clientY + 'px';
+function squareFromPoint(clientX, clientY) {
+  return squareFromRect(boardEl.getBoundingClientRect(), clientX, clientY);
 }
-function setHover(sq) {
-  if (drag && drag.hoverSq === sq) return;
-  if (drag) drag.hoverSq = sq;
-  boardEl.querySelectorAll('.sq.drop-hover').forEach(el => el.classList.remove('drop-hover'));
-  if (sq && drag && legalForSelected.some(m => m.to === sq)) {
-    const el = boardEl.querySelector('[data-square="' + sq + '"]');
-    if (el) el.classList.add('drop-hover');
+/* Lightweight selection update: no board rebuild, just classes + dots. */
+function showSelection() {
+  for (const [sq, el] of squareEls) {
+    el.classList.toggle('selected', sq === selected);
+    el.querySelectorAll('.dot,.ring').forEach(d => d.remove());
+  }
+  for (const m of legalForSelected) {
+    const el = squareEls.get(m.to); if (!el) continue;
+    const d = document.createElement('span');
+    d.className = chess.get(m.to) ? 'ring' : 'dot';
+    el.appendChild(d);
+  }
+}
+function paintDrag() {
+  if (!drag) return;
+  drag.raf = 0;
+  const ghost = $('dragGhost');
+  const half = drag.size / 2;
+  ghost.style.transform = 'translate3d(' + (drag.x - half) + 'px,' + (drag.y - half) + 'px,0) scale(1.06)';
+  const sq = squareFromRect(drag.rect, drag.x, drag.y);
+  if (sq !== drag.hoverSq) {
+    if (drag.hoverEl) drag.hoverEl.classList.remove('drop-hover');
+    drag.hoverSq = sq; drag.hoverEl = null;
+    if (sq && drag.legalSet.has(sq)) {
+      drag.hoverEl = squareEls.get(sq) || null;
+      if (drag.hoverEl) drag.hoverEl.classList.add('drop-hover');
+    }
   }
 }
 function endDrag() {
   window.removeEventListener('pointermove', onDragMove);
   window.removeEventListener('pointerup', onDragUp);
   window.removeEventListener('pointercancel', onDragCancel);
-  $('dragGhost').style.display = 'none';
-  boardEl.querySelectorAll('.sq.drop-hover').forEach(el => el.classList.remove('drop-hover'));
+  if (drag && drag.raf) cancelAnimationFrame(drag.raf);
+  if (drag && drag.hoverEl) drag.hoverEl.classList.remove('drop-hover');
+  const ghost = $('dragGhost');
+  ghost.style.display = 'none'; ghost.style.transform = '';
   drag = null;
 }
 function onDragMove(e) {
-  if (!drag) return;
-  if (!drag.active && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > 6) {
+  if (!drag || (drag.pointerId != null && e.pointerId !== drag.pointerId)) return;
+  drag.x = e.clientX; drag.y = e.clientY;
+  if (!drag.active) {
+    if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) <= 6) return;
     drag.active = true;
     const ghost = $('dragGhost');
     ghost.innerHTML = pieceSvg(drag.piece.color, drag.piece.type);
+    ghost.style.width = drag.size + 'px'; ghost.style.height = drag.size + 'px';
     ghost.style.display = 'block';
-    const src = boardEl.querySelector('[data-square="' + drag.from + '"]');
+    const src = squareEls.get(drag.from);
     if (src) src.classList.add('drag-source');
   }
-  if (drag.active) {
-    e.preventDefault();
-    moveGhost(e.clientX, e.clientY);
-    setHover(squareFromPoint(e.clientX, e.clientY));
-  }
+  e.preventDefault();
+  if (!drag.raf) drag.raf = requestAnimationFrame(paintDrag);
 }
 function onDragUp(e) {
   if (!drag) return;
-  const wasActive = drag.active, from = drag.from;
-  const dropSq = wasActive ? squareFromPoint(e.clientX, e.clientY) : null;
+  const wasActive = drag.active, from = drag.from, rect = drag.rect;
+  const dropSq = wasActive ? squareFromRect(rect, e.clientX, e.clientY) : null;
   const cand = dropSq ? legalForSelected.filter(m => m.to === dropSq) : [];
   endDrag();
-  suppressClickUntil = Date.now() + 350; // the click after pointerup must not re-fire
+  suppressClickUntil = Date.now() + 350;
   if (wasActive && cand.length) {
     if (cand.some(m => m.promotion)) { openPromo(from, dropSq); return; }
     doMove({ from, to: dropSq }, 'local');
   } else if (wasActive) {
     render(); // snap back; piece stays selected, legal dots still showing
   }
-  // Not active = plain click on own piece: selection already set on pointerdown.
 }
 function onDragCancel() {
   if (!drag) return;
@@ -776,15 +821,19 @@ function onDragCancel() {
   render();
 }
 function onPointerDown(e, sq) {
-  if (e.button !== undefined && e.button !== 0) return; // left button / touch / pen only
+  if (e.button !== undefined && e.button !== 0) return;
   if (!myTurn()) return;
   const piece = chess.get(sq);
-  if (!canDragPiece(piece)) return; // target-square clicks fall through to onSquareTap
-  e.preventDefault(); // no text selection, no native image ghost-drag
+  if (!canDragPiece(piece)) return;
+  e.preventDefault();
   selected = sq;
   legalForSelected = chess.moves({ square: sq, verbose: true });
-  drag = { from: sq, piece, startX: e.clientX, startY: e.clientY, active: false, hoverSq: null };
-  render(); // show legal targets (board rebuilds; drag tracking is on window)
+  const rect = boardEl.getBoundingClientRect(); // cached once for the whole drag
+  drag = { from: sq, piece, startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY,
+    active: false, hoverSq: null, hoverEl: null, rect, size: rect.width / 8,
+    legalSet: new Set(legalForSelected.map(m => m.to)), raf: 0, pointerId: e.pointerId };
+  showSelection(); // in-place highlight, no 64-square rebuild
+  try { e.currentTarget.setPointerCapture(e.pointerId); } catch (err) {}
   window.addEventListener('pointermove', onDragMove, { passive: false });
   window.addEventListener('pointerup', onDragUp);
   window.addEventListener('pointercancel', onDragCancel);
@@ -998,9 +1047,32 @@ function builtInMove(level) {
   return pick.m;
 }
 
-/* ============================== Stockfish (CDN) with fallback ============================== */
-const SF_URL = 'https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.0/stockfish.js';
-let sfWorker = null, sfState = 'unknown'; // unknown | loading | ready | failed
+/* ============================== Stockfish (CDN) with fallback ==============================
+   Best open-source analysis = Stockfish (GPLv3, #1 on CCRL/TCEC, powers
+   Lichess/Chess.com analysis). First choice is Stockfish 19 Lite,
+   single-threaded WASM (nmrugg/stockfish.js, the Chess.com browser port):
+   ~1.85 MB wasm, NNUE net embedded, needs NO COOP/COEP headers and no
+   SharedArrayBuffer, so it works on GitHub Pages. The full SF19 net is
+   ~99 MB — far too heavy to download per visit — so Lite is the right
+   browser build; it is still vastly stronger than Stockfish 10 (pre-NNUE).
+   Fallback chain: SF19 Lite (unpkg) -> Stockfish 10 asm.js (cdnjs) ->
+   built-in engine. The UI label always names what actually loaded.
+   Worker bootstrap: cross-origin Workers are blocked, so wrap in a Blob
+   worker; SF19 reads its wasm URL from self.location.hash, so the Blob
+   URL carries '#<wasm-url>'. Verified 2026-12-13: both unpkg files 200,
+   application/wasm + CORS *, and the exact build runs UCI in Node
+   ("id name Stockfish 19 Lite WASM"). jsDelivr refuses this npm package
+   (403, package >150 MB), hence unpkg. */
+const SF_ENGINES = [
+  { label: 'Stockfish 19 Lite',
+    js: 'https://unpkg.com/stockfish@19.0.2/bin/stockfish-19-lite-single.js',
+    wasm: 'https://unpkg.com/stockfish@19.0.2/bin/stockfish-19-lite-single.wasm',
+    timeout: 25000 },
+  { label: 'Stockfish 10',
+    js: 'https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.0/stockfish.js',
+    wasm: null, timeout: 12000 }
+];
+let sfWorker = null, sfState = 'unknown', sfLabel = 'Stockfish'; // unknown | loading | ready | failed
 let sfWaiters = [];       // {match(line)->bool, resolve, timer}
 let sfListeners = [];     // fn(line) observers, e.g. analysis info lines
 let sfOpQueue = Promise.resolve(); // serialise every UCI search (play + analysis)
@@ -1019,38 +1091,56 @@ function sfWait(match, timeoutMs) {
   });
 }
 
+function tryStockfishEngine(engine) {
+  return new Promise(resolve => {
+    let worker = null, settled = false;
+    const done = ok => {
+      if (settled) return; settled = true;
+      clearTimeout(timer);
+      if (!ok && worker) { try { worker.terminate(); } catch (e) {} }
+      resolve(ok ? worker : null);
+    };
+    const timer = setTimeout(() => done(false), engine.timeout);
+    try {
+      const blob = new Blob(["importScripts('" + engine.js + "');"], { type: 'application/javascript' });
+      const url = URL.createObjectURL(blob) + (engine.wasm ? '#' + encodeURIComponent(engine.wasm) : '');
+      worker = new Worker(url);
+    } catch (e) { done(false); return; }
+    worker.onmessage = e => {
+      const line = String(e.data || '');
+      if (line.includes('uciok')) done(true);
+    };
+    worker.onerror = () => done(false);
+    worker.postMessage('uci');
+  });
+}
 function initStockfish() {
   if (sfState === 'ready') return Promise.resolve(true);
   if (sfState === 'failed') return Promise.resolve(false);
   if (sfState === 'loading') return sfQueue;
   sfState = 'loading';
-  sfQueue = new Promise(resolve => {
-    let settled = false;
-    const done = ok => {
-      if (settled) return; settled = true;
-      sfState = ok ? 'ready' : 'failed';
-      if (!ok && sfWorker) { try { sfWorker.terminate(); } catch (e) {} sfWorker = null; }
-      updateEngineLabel();
-      resolve(ok);
-    };
-    try {
-      // Cross-origin Workers are blocked, so wrap the CDN script in a Blob worker.
-      const blob = new Blob(["importScripts('" + SF_URL + "');"], { type: 'application/javascript' });
-      sfWorker = new Worker(URL.createObjectURL(blob));
-    } catch (e) { done(false); return; }
-    const bootTimer = setTimeout(() => done(false), 12000);
-    sfWorker.onmessage = e => {
-      const line = String(e.data || '');
-      for (const fn of sfListeners.slice()) { try { fn(line); } catch (err) {} }
-      if (line.includes('uciok')) { clearTimeout(bootTimer); done(true); }
-      sfWaiters = sfWaiters.filter(w => {
-        if (w.match(line)) { clearTimeout(w.timer); w.resolve(line); return false; }
+  sfQueue = (async () => {
+    for (const engine of SF_ENGINES) {
+      const worker = await tryStockfishEngine(engine);
+      if (worker) {
+        sfWorker = worker; sfLabel = engine.label; sfState = 'ready';
+        sfWorker.onmessage = e => {
+          const line = String(e.data || '');
+          for (const fn of sfListeners.slice()) { try { fn(line); } catch (err) {} }
+          sfWaiters = sfWaiters.filter(w => {
+            if (w.match(line)) { clearTimeout(w.timer); w.resolve(line); return false; }
+            return true;
+          });
+        };
+        sfWorker.onerror = () => { sfState = 'failed'; updateEngineLabel(); };
+        sfSend('setoption name Hash value 64');
+        updateEngineLabel();
         return true;
-      });
-    };
-    sfWorker.onerror = () => { clearTimeout(bootTimer); done(false); };
-    sfSend('uci');
-  });
+      }
+    }
+    sfState = 'failed'; updateEngineLabel();
+    return false;
+  })();
   return sfQueue;
 }
 
@@ -1059,7 +1149,7 @@ const LEVELS = {
   2: { skill: 3,  depth: 8,  movetime: 500 },
   3: { skill: 7,  depth: 11, movetime: 800 },
   4: { skill: 13, depth: 14, movetime: 1200 },
-  5: { skill: 20, depth: 18, movetime: 2000 }
+  5: { skill: 20, depth: 20, movetime: 2500 }
 };
 
 async function stockfishMove(level) {
@@ -1117,7 +1207,7 @@ async function stockfishAnalyse(fen, depth = 13, movetime = 450) {
       };
       const first = conv(lines[1]), second = conv(lines[2]);
       if (!first || (first.cpWhite == null && first.mateWhite == null)) return null;
-      return { source: 'Stockfish 10', depth: first.depth || depth,
+      return { source: sfLabel, depth: first.depth || depth,
         cpWhite: first.cpWhite, mateWhite: first.mateWhite,
         bestUci: (bestUci && bestUci !== '(none)') ? bestUci : (first.pv && first.pv[0]),
         pvUci: first.pv || [], secondCpWhite: second ? second.cpWhite : null,
@@ -1155,19 +1245,20 @@ function builtInAnalyse(fen) {
     secondMateWhite: scored[1] ? mateOf(scored[1].s) : null };
 }
 
-async function analyseFen(fen, depth, movetime) {
-  if (analysisCache.has(fen)) return analysisCache.get(fen);
+async function analyseFen(fen, depth, movetime, forceDeep) {
+  const key = fen + '|' + sfLabel + '|' + depth;
+  if (!forceDeep && analysisCache.has(key)) return analysisCache.get(key);
   let r = await stockfishAnalyse(fen, depth, movetime);
   if (!r) r = builtInAnalyse(fen);
-  analysisCache.set(fen, r);
+  analysisCache.set(key, r);
   return r;
 }
 
 function updateEngineLabel() {
   const pill = $('enginePill'), note = $('engineNote');
   if (sfState === 'ready') {
-    pill.textContent = 'Engine: Stockfish 10';
-    note.textContent = 'Playing Stockfish 10 (open source, GPL-3.0) running in your browser. Level sets its skill + search depth.';
+    pill.textContent = 'Engine: ' + sfLabel;
+    note.textContent = 'Playing ' + sfLabel + ' (open source, GPL-3.0) running in your browser. Level sets its skill + search depth.';
   } else if (sfState === 'failed') {
     pill.textContent = 'Engine: built-in Muse engine';
     note.textContent = 'Stockfish could not load from the CDN, so the built-in Muse engine (alpha-beta search in this page) is playing instead. Still a proper fight at higher levels.';
@@ -1210,7 +1301,7 @@ function makeRoomCode() {
   return Array.from(buf, b => alphabet[b % alphabet.length]).join('');
 }
 function shareUrl(code) {
-  return location.origin + location.pathname + '?room=' + code + '&v=3'; // v busts stale cached copies so host/guest run the same version
+  return location.origin + location.pathname + '?room=' + code + '&v=4'; // v busts stale cached copies so host/guest run the same version
 }
 function setConn(text, cls) {
   const el = $('connStatus'); el.textContent = text; el.className = 'conn ' + cls;
@@ -1579,6 +1670,10 @@ function isBookMove(sans, ply) { // ply is 0-based move index
   const opening = detectOpening(sans.slice(0, ply + 1));
   return !!opening && opening.plies === ply + 1;
 }
+/* Next review position during playback, or null at the end. */
+function nextReviewIndex(current, totalMoves) {
+  return current < totalMoves ? current + 1 : null;
+}
 /*PURE-ANALYSIS-END*/
 
 function formatEval(result) {
@@ -1621,18 +1716,55 @@ function showSide(name) {
 document.querySelectorAll('.side-tab').forEach(t =>
   t.addEventListener('click', () => showSide(t.dataset.side)));
 
+/* ---- Review playback: the board moves with the review ---- */
+function updatePlaybackUI() {
+  const btn = $('reviewPlayBtn'); if (!btn) return;
+  const has = analysis.active && analysis.moves.length > 0;
+  btn.disabled = !has || analysis.reviewing;
+  btn.innerHTML = analysis.playing ? '&#10073;&#10073; Pause' : '&#9654; Play review';
+  $('reviewCounter').textContent = analysis.active
+    ? analysis.viewIndex + ' / ' + analysis.moves.length : '';
+}
+function pausePlayback() {
+  analysis.playing = false;
+  if (analysis.playTimer) { clearTimeout(analysis.playTimer); analysis.playTimer = null; }
+  updatePlaybackUI();
+}
+function setReviewView(ply) {
+  analysis.viewIndex = Math.max(0, Math.min(analysis.moves.length, ply));
+  render(); updatePlaybackUI(); updateGraphCursor();
+}
+function schedulePlaybackStep() {
+  if (!analysis.playing) return;
+  const delay = parseInt($('reviewSpeedSel').value, 10) || 1200;
+  analysis.playTimer = setTimeout(() => {
+    if (!analysis.playing || !analysis.active) return;
+    const nxt = nextReviewIndex(analysis.viewIndex, analysis.moves.length);
+    if (nxt == null) { pausePlayback(); return; }
+    setReviewView(nxt);
+    if (nxt >= analysis.moves.length) { pausePlayback(); return; }
+    schedulePlaybackStep();
+  }, delay);
+}
+function startPlayback(fromStart) {
+  if (!analysis.active || !analysis.moves.length || analysis.reviewing) return;
+  if (fromStart || analysis.viewIndex >= analysis.moves.length) setReviewView(0);
+  analysis.playing = true; updatePlaybackUI();
+  schedulePlaybackStep();
+}
 function enterAnalysisView(ply) {
+  pausePlayback(); // manual jump (move list / graph / nav / keys) pauses playback
   if (!analysis.active) {
     if (analysis.moves.length !== moveHistory.length) { snapshotGame(); analysis.classes = []; analysis.results = []; }
     else if (!analysis.fens.length) snapshotGame();
     analysis.active = true;
     $('exitAnalysisBtn').classList.remove('hidden');
   }
-  analysis.viewIndex = Math.max(0, Math.min(analysis.moves.length, ply));
   showSide('analysis');
-  render();
+  setReviewView(ply);
 }
 function exitAnalysis(silent) {
+  pausePlayback();
   if (!analysis.active && !silent) return;
   analysis.active = false; analysis.cancel = true;
   const btn = $('exitAnalysisBtn'); if (btn) btn.classList.add('hidden');
@@ -1655,38 +1787,7 @@ function isSacrificeMove(fenBefore, mv) {
   } catch (e) { return false; }
 }
 
-async function startReview() {
-  if (analysis.reviewing) return;
-  snapshotGame();
-  analysis.active = true; analysis.reviewing = true; analysis.cancel = false;
-  analysis.results = []; analysis.classes = [];
-  analysis.viewIndex = analysis.moves.length;
-  showSide('analysis');
-  $('exitAnalysisBtn').classList.remove('hidden');
-  $('cancelReviewBtn').classList.remove('hidden');
-  $('startReviewBtn').disabled = true;
-  $('reviewProgressWrap').classList.remove('hidden');
-  $('analysisSummary').classList.add('hidden');
-  render();
-  const total = analysis.fens.length;
-  for (let i = 0; i < total; i++) {
-    if (analysis.cancel) break;
-    $('reviewProgress').style.width = Math.round(i / total * 100) + '%';
-    $('reviewProgressText').textContent = 'Analysing position ' + (i + 1) + ' of ' + total + '…';
-    analysis.results[i] = await analyseFen(analysis.fens[i], 13, 450);
-    if (analysis.results[i]) $('analysisEngineNote').textContent =
-      'Free analysis by ' + analysis.results[i].source + ' in your browser — no account, no paywall. Depth ' +
-      (analysis.results[i].depth || 13) + ' per position.';
-  }
-  analysis.reviewing = false;
-  $('cancelReviewBtn').classList.add('hidden');
-  $('startReviewBtn').disabled = false;
-  $('reviewProgressWrap').classList.add('hidden');
-  if (analysis.cancel || analysis.results.length < total) {
-    $('analysisExplain').innerHTML = 'Review cancelled. Hit <b>Review this game</b> to run it again.';
-    render(); return;
-  }
-  // Classify every move.
+function computeClasses() {
   const sans = analysis.moves.map(m => m.san);
   analysis.classes = analysis.moves.map((mv, i) => {
     const before = analysis.results[i], after = analysis.results[i + 1];
@@ -1712,9 +1813,67 @@ async function startReview() {
     cls.evalAfter = after;
     return cls;
   });
-  renderReviewSummary();
-  analysis.viewIndex = analysis.moves.length;
+}
+async function startReview() {
+  if (analysis.reviewing) return;
+  pausePlayback();
+  snapshotGame();
+  analysis.active = true; analysis.reviewing = true; analysis.cancel = false;
+  analysis.results = []; analysis.classes = [];
+  analysis.viewIndex = 0; // board starts at the beginning and follows the analysis
+  showSide('analysis');
+  $('exitAnalysisBtn').classList.remove('hidden');
+  $('cancelReviewBtn').classList.remove('hidden');
+  $('startReviewBtn').disabled = true;
+  $('reviewProgressWrap').classList.remove('hidden');
+  $('analysisSummary').classList.add('hidden');
   render();
+  const total = analysis.fens.length;
+  for (let i = 0; i < total; i++) {
+    if (analysis.cancel) break;
+    $('reviewProgress').style.width = Math.round(i / total * 100) + '%';
+    $('reviewProgressText').textContent = 'Analysing position ' + (i + 1) + ' of ' + total + '…';
+    analysis.viewIndex = i; render(); updatePlaybackUI(); // board moves with the analysis
+    analysis.results[i] = await analyseFen(analysis.fens[i], 14, 500);
+    if (analysis.results[i]) $('analysisEngineNote').textContent =
+      'Free analysis by ' + analysis.results[i].source + ' in your browser — no account, no paywall. Depth ' +
+      (analysis.results[i].depth || 13) + ' per position.';
+  }
+  analysis.reviewing = false;
+  $('cancelReviewBtn').classList.add('hidden');
+  $('startReviewBtn').disabled = false;
+  $('reviewProgressWrap').classList.add('hidden');
+  if (analysis.cancel || analysis.results.length < total) {
+    $('analysisExplain').innerHTML = 'Review cancelled. Hit <b>Review this game</b> to run it again.';
+    render(); return;
+  }
+  // Classify, then re-analyse critical positions deeper (blunders, misses,
+  // brilliant/great candidates) so the verdicts that matter are trustworthy.
+  computeClasses();
+  const critical = new Set();
+  analysis.classes.forEach((c, i) => {
+    if (['blunder','miss','mistake','brilliant','great'].includes(c.key)) { critical.add(i); critical.add(i + 1); }
+  });
+  if (critical.size && !analysis.cancel) {
+    $('reviewProgressWrap').classList.remove('hidden');
+    let done = 0;
+    for (const i of [...critical].sort((a, b) => a - b)) {
+      if (analysis.cancel) break;
+      $('reviewProgressText').textContent = 'Deep-checking critical position ' + (++done) + ' of ' + critical.size + '…';
+      $('reviewProgress').style.width = Math.round(done / critical.size * 100) + '%';
+      analysis.viewIndex = i; render();
+      const deep = await analyseFen(analysis.fens[i], 17, 1000, true);
+      if (deep) analysis.results[i] = deep;
+    }
+    $('reviewProgressWrap').classList.add('hidden');
+    computeClasses();
+  }
+  renderReviewSummary();
+  analysis.viewIndex = 0;
+  render(); updatePlaybackUI(); updateGraphCursor();
+  // Board plays through the review automatically (unless reduced motion).
+  if (analysis.moves.length && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+    startPlayback(true);
 }
 function accuracyFor(colour) {
   const list = analysis.classes.filter((c, i) => analysis.moves[i].color === colour);
@@ -1735,7 +1894,7 @@ function renderReviewSummary() {
       '</span> ' + CLASS_INFO[key].label + '</td><td>' + n('b') + '</td></tr>';
   }).join('');
   // Eval graph: White win% per position, click to jump.
-  const pts = analysis.results.map(r => winPctWhite(r));
+  const pts = analysis.results.map(r => winPctWhite(r)); analysis.graphPts = pts;
   const W = 320, H = 92, pad = 6;
   const x = i => pts.length <= 1 ? W / 2 : pad + i * (W - 2 * pad) / (pts.length - 1);
   const y = v => H - pad - (v / 100) * (H - 2 * pad);
@@ -1751,6 +1910,24 @@ function renderReviewSummary() {
   $('evalGraph').querySelectorAll('[data-graph-ply]').forEach(el =>
     el.addEventListener('click', () => enterAnalysisView(parseInt(el.dataset.graphPly, 10))));
   $('analysisSummary').classList.remove('hidden');
+  updateGraphCursor();
+}
+function updateGraphCursor() {
+  const g = $('evalGraph'); if (!g || !analysis.graphPts.length) return;
+  let cur = g.querySelector('#graphCursor');
+  const W = 320, H = 92, pad = 6, pts = analysis.graphPts;
+  const i = Math.max(0, Math.min(pts.length - 1, analysis.viewIndex));
+  const x = pts.length <= 1 ? W / 2 : pad + i * (W - 2 * pad) / (pts.length - 1);
+  const y = H - pad - (pts[i] / 100) * (H - 2 * pad);
+  if (!cur) {
+    g.insertAdjacentHTML('beforeend',
+      '<g id="graphCursor"><line y1="0" y2="' + H + '" stroke="#fff" stroke-width="1.5" opacity="0.85"/>' +
+      '<circle r="5" fill="#f7c948" stroke="#fff" stroke-width="2"/></g>');
+    cur = g.querySelector('#graphCursor');
+  }
+  cur.querySelector('line').setAttribute('x1', x); cur.querySelector('line').setAttribute('x2', x);
+  const dot = cur.querySelector('circle');
+  dot.setAttribute('cx', x); dot.setAttribute('cy', y);
 }
 function currentPgn() {
   const moves = analysis.active ? analysis.moves : moveHistory;
@@ -1987,7 +2164,13 @@ $('reviewBtn').addEventListener('click', () => { showSide('analysis'); startRevi
 $('resultReviewBtn').addEventListener('click', () => {
   $('resultOverlay').classList.remove('show'); showSide('analysis'); startReview();
 });
-$('cancelReviewBtn').addEventListener('click', () => { analysis.cancel = true; });
+$('cancelReviewBtn').addEventListener('click', () => { analysis.cancel = true; pausePlayback(); });
+$('reviewPlayBtn').addEventListener('click', () => {
+  if (analysis.playing) pausePlayback(); else startPlayback(false);
+});
+$('reviewSpeedSel').addEventListener('change', () => {
+  if (analysis.playing) { clearTimeout(analysis.playTimer); schedulePlaybackStep(); }
+});
 $('exitAnalysisBtn').addEventListener('click', () => exitAnalysis(false));
 $('liveAnalysisToggle').addEventListener('change', e => {
   analysis.live = e.target.checked;
@@ -2056,7 +2239,7 @@ if (roomParam) {
 
 // Exposed for debugging/tests in the console.
 window.__museChess = { get chess() { return chess; }, evaluate, builtInMove, Chess, cleanPlayerName, friendDisplayNames, net,
-  classifyMove, winPctFromCp, moveAccuracy, detectOpening, isBookMove, analysis, startReview };
+  classifyMove, winPctFromCp, moveAccuracy, detectOpening, isBookMove, nextReviewIndex, squareFromRect, analysis, startReview, startPlayback, pausePlayback };
 </script>
 </body>
 </html>
