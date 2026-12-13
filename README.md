@@ -11,12 +11,20 @@ Built for Mohamed. Muse is his Jarvis; this is Muse's board.
 - **Play a Friend online** — create a game, get a 6-character room code and a
   shareable link (`?room=CODE`). Your friend opens the link (auto-joins) or
   enters the code. Moves, chat, resign, draw offers and rematches (colours
-  swap) sync in real time, browser-to-browser over WebRTC.
+  swap) sync in real time, browser-to-browser over WebRTC. Both players see
+  the same interface/theme; each sees their own pieces at the bottom. Type
+  your name in **Your name** (remembered on your device; blank shows as
+  Player 1 for the host / Guest for the joiner) — names are exchanged on
+  connect and shown in the player bars, chat, waiting messages and results,
+  and editing your name mid-game updates your friend's screen without
+  resetting the game.
 - **Play vs Engine** — five levels from Beginner (~600) to Master (2200+),
   play as White, Black or Random.
 - **Local 2-player** — same device, pass and play, with a Flip button.
 - **Clocks** — none, 1, 3, 5 or 10 minutes, plus optional increment
-  (0/1/2/5 seconds). In friend games the host's clock is the referee.
+  (0/1/2/5 seconds). In friend games the host's clock is the referee and
+  re-syncs the guest every few seconds (and after every move), so both
+  screens show the same clocks.
 - **Free Game Review / analysis** — see below. No account, no paywall.
 - **Drag and drop** — hold a piece and move it (mouse or touch); it lifts and
   follows your cursor with legal targets highlighted, drops on a legal square
@@ -75,7 +83,7 @@ How the numbers work (also documented in `index.html`):
 
 ## How to play with a friend
 
-1. Open the site, tap **Play a Friend**.
+1. Open the site, tap **Play a Friend** and type **Your name**.
 2. Pick your colour (White / Black / Random) and the clock, then tap
    **Create game**.
 3. Send your friend the **link** (Copy link button) or the **6-character code**.

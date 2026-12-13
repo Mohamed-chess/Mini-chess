@@ -6,6 +6,7 @@
 <title>Muse Chess — play online with friends</title>
 <meta name="description" content="Muse Chess: play chess online with a friend by room code or link, against the engine, or locally on one device. Free, no account.">
 <meta name="theme-color" content="#0e1a33">
+<meta http-equiv="Cache-Control" content="no-cache">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%230e1a33'/%3E%3Ctext x='50' y='72' font-size='62' text-anchor='middle' fill='%23f5c86b'%3E%E2%99%9E%3C/text%3E%3C/svg%3E">
 <!-- PeerJS: WebRTC data channel + free cloud signalling. Exposes window.Peer -->
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
@@ -259,7 +260,7 @@
     <div id="panel-friend" class="hidden">
       <div class="row">
         <label for="nameInput">Your name</label>
-        <input type="text" id="nameInput" class="plain" maxlength="24" value="Mohamed" autocomplete="name">
+        <input type="text" id="nameInput" class="plain" maxlength="24" value="" placeholder="Enter your name" autocomplete="name">
       </div>
       <div class="row">
         <label for="hostColourSel">You play</label>
@@ -531,6 +532,25 @@ function capturedInfo() {
   return { byWhite: sortDesc(byWhite), byBlack: sortDesc(byBlack), diff: score(byWhite) - score(byBlack) };
 }
 
+/*PURE-NAMES-START*/
+/* Player-name rules, shared by host and guest so both screens agree:
+   - a blank name is never invented as somebody else's name: the host is
+     "Player 1" and the joining player is "Guest" until they type a name;
+   - an opponent whose name has not arrived yet is "Opponent";
+   - if both players genuinely use the same name, the opponent is suffixed
+     "(opponent)" so the two player bars are never identical. */
+function cleanPlayerName(name, fallback) {
+  const n = String(name == null ? '' : name).trim().replace(/\s+/g, ' ').slice(0, 24);
+  return n || fallback;
+}
+function friendDisplayNames(myRaw, oppRaw, isHost) {
+  const me = cleanPlayerName(myRaw, isHost ? 'Player 1' : 'Guest');
+  let opp = cleanPlayerName(oppRaw, 'Opponent');
+  if (opp.toLowerCase() === me.toLowerCase()) opp = opp + ' (opponent)';
+  return { me, opp };
+}
+/*PURE-NAMES-END*/
+
 function playerNames() {
   if (mode === 'engine') {
     const lvl = $('levelSel').selectedOptions[0].textContent;
@@ -539,8 +559,7 @@ function playerNames() {
       : { b: 'You', w: 'Muse Engine', bSub: '', wSub: lvl };
   }
   if (mode === 'friend') {
-    const me = ($('nameInput').value || 'You').trim() || 'You';
-    const opp = net.oppName || 'Friend';
+    const { me, opp } = friendDisplayNames($('nameInput').value, net.oppName, net.isHost);
     return humanColour === 'w' ? { w: me, b: opp, wSub:'', bSub:'' } : { b: me, w: opp, bSub:'', wSub:'' };
   }
   return { w: 'White', b: 'Black', wSub: '', bSub: '' };
@@ -594,6 +613,10 @@ function renderPanels() {
     sub = 'Snapshot only — your live game is untouched. ← → to step through.';
   }
   else if (gameOver) { status = resultText; }
+  else if (mode === 'friend' && !net.connected && moveHistory.length) {
+    status = (turn === 'w' ? 'White' : 'Black') + ' to move';
+    sub = 'Disconnected — tap Reconnect to continue this game.';
+  }
   else if (mode === 'friend' && !net.connected) {
     status = net.roomCode ? 'Waiting for your friend…' : 'Create or join a game';
     sub = 'Share the code/link, then White moves first.';
@@ -602,7 +625,7 @@ function renderPanels() {
     const who = turn === 'w' ? 'White' : 'Black';
     status = who + ' to move' + ((chess.isCheck ? chess.isCheck() : chess.inCheck()) ? ' — check!' : '');
     if (mode === 'engine') sub = turn === humanColour ? 'Your move.' : '';
-    if (mode === 'friend') sub = turn === humanColour ? 'Your move.' : 'Waiting for ' + (net.oppName || 'your friend') + '…';
+    if (mode === 'friend') sub = turn === humanColour ? 'Your move.' : 'Waiting for ' + oppDisplayName() + '…';
   }
   $('status').textContent = status;
   $('substatus').textContent = sub;
@@ -832,8 +855,8 @@ function endGame(text, notify) {
 
 function checkGameEnd() {
   if (chess.isCheckmate()) {
-    const winner = chess.turn() === 'w' ? 'Black' : 'White';
-    endGame('Checkmate — ' + winner + ' wins!', false);
+    const winnerColour = chess.turn() === 'w' ? 'b' : 'w';
+    endGame('Checkmate — ' + playerNames()[winnerColour] + ' wins!', false);
   } else if (chess.isStalemate()) endGame('Draw — stalemate', false);
   else if (chess.isInsufficientMaterial()) endGame('Draw — insufficient material', false);
   else if (chess.isThreefoldRepetition()) endGame('Draw — threefold repetition', false);
@@ -858,7 +881,16 @@ function resetGame(keepNet) {
 }
 
 /* clocks */
+let lastClockSyncAt = 0;
 setInterval(() => {
+  // Host is clock referee: re-sync the guest every few seconds so the two
+  // screens cannot drift apart during a long think (each device otherwise
+  // ticks locally from a slightly different start instant).
+  if (mode === 'friend' && net.isHost && net.connected && clockRunning && !gameOver && timeControl > 0 &&
+      Date.now() - lastClockSyncAt >= 5000) {
+    lastClockSyncAt = Date.now();
+    netSend({ type: 'clock', clocks: { ...clocks }, turn: chess.turn(), sentAt: Date.now() });
+  }
   if (!clockRunning || gameOver || timeControl === 0) return;
   const now = Date.now();
   if (lastTick == null) { lastTick = now; return; }
@@ -874,7 +906,7 @@ setInterval(() => {
 
 function onFlag(colour) {
   if (gameOver || flagClaimed) return;
-  const winner = colour === 'w' ? 'Black' : 'White';
+  const winner = playerNames()[colour === 'w' ? 'b' : 'w'];
   if (mode === 'friend' && net.connected && !net.isHost) {
     // Guest: ask host (referee) to confirm.
     flagClaimed = true;
@@ -1168,7 +1200,8 @@ function scheduleEngine() {
 const ROOM_PREFIX = 'muse-chess-';
 const net = {
   peer: null, conn: null, connected: false, isHost: false,
-  roomCode: null, oppName: null, hostColour: 'w', drawOfferedByMe: false
+  roomCode: null, oppName: null, hostColour: 'w', drawOfferedByMe: false,
+  handshakeDone: false, stateApplied: false
 };
 
 function makeRoomCode() {
@@ -1177,7 +1210,7 @@ function makeRoomCode() {
   return Array.from(buf, b => alphabet[b % alphabet.length]).join('');
 }
 function shareUrl(code) {
-  return location.origin + location.pathname + '?room=' + code;
+  return location.origin + location.pathname + '?room=' + code + '&v=3'; // v busts stale cached copies so host/guest run the same version
 }
 function setConn(text, cls) {
   const el = $('connStatus'); el.textContent = text; el.className = 'conn ' + cls;
@@ -1192,26 +1225,29 @@ function chatLine(text, cls) {
   d.textContent = text;
   log.appendChild(d); log.scrollTop = log.scrollHeight;
 }
-function myName() { return ($('nameInput').value || 'Mohamed').trim() || 'Mohamed'; }
+function myName() { return friendDisplayNames($('nameInput').value, net.oppName, net.isHost).me; }
+function oppDisplayName() { return friendDisplayNames($('nameInput').value, net.oppName, net.isHost).opp; }
 
 function destroyPeer() {
   if (net.conn) { try { net.conn.close(); } catch (e) {} net.conn = null; }
   if (net.peer) { try { net.peer.destroy(); } catch (e) {} net.peer = null; }
   net.connected = false;
+  net.oppName = null; net.handshakeDone = false; net.stateApplied = false;
 }
 
 function setupConn(conn) {
   net.conn = conn;
+  net.handshakeDone = false;
   conn.on('open', () => {
     net.connected = true;
     $('reconnectBtn').classList.add('hidden');
     setConn('Connected — good luck!', 'ok');
     chatLine('Connected. Good luck!', 'sys');
-    if (net.isHost) {
-      sendState('start');
-    } else {
-      netSend({ type: 'hello', name: myName() });
-    }
+    // Both sides introduce themselves by name. The host then sends the game
+    // state exactly once, in reply to the guest's hello (see handleNet) —
+    // previously the host sent state on open AND again on hello, resetting
+    // the guest's board/clocks and losing any move made in between.
+    netSend({ type: 'hello', name: myName() });
     render();
   });
   conn.on('data', data => { if (data && typeof data === 'object') handleNet(data); });
@@ -1233,16 +1269,20 @@ function sendState(kind) {
     hostName: myName(), hostColour: net.hostColour,
     timeControl, increment,
     moves: moveHistory.map(m => ({ from: m.from, to: m.to, promotion: m.promotion || undefined })),
-    clocks: { ...clocks }, gameOver, resultText
+    clocks: { ...clocks }, clockRunning, turn: chess.turn(), sentAt: Date.now(),
+    gameOver, resultText
   });
 }
 function requestSync() { netSend({ type: 'sync-request' }); }
 
 function applyState(msg) {
   // Guest adopts host's setup + position (also used on reconnect).
-  net.oppName = msg.hostName || 'Friend';
+  net.oppName = cleanPlayerName(msg.hostName, 'Opponent');
   humanColour = msg.hostColour === 'w' ? 'b' : 'w';
-  orientation = humanColour;
+  // Own pieces at the bottom on first sync and on every (re)start/rematch.
+  // A mid-game re-sync keeps a manual Flip the player chose.
+  if (!net.stateApplied || msg.type === 'start') orientation = humanColour;
+  net.stateApplied = true;
   $('timeSel').value = String(msg.timeControl ?? 300);
   $('incSel').value = String(msg.increment ?? 0);
   resetGame(true);
@@ -1251,7 +1291,7 @@ function applyState(msg) {
     if (mv) { moveHistory.push(mv); lastMove = { from: mv.from, to: mv.to }; }
   }
   if (msg.clocks) clocks = { ...msg.clocks };
-  clockRunning = moveHistory.length > 0 && !msg.gameOver && timeControl > 0;
+  clockRunning = (msg.clockRunning != null ? !!msg.clockRunning : moveHistory.length > 0) && !msg.gameOver && timeControl > 0;
   lastTick = Date.now();
   if (msg.gameOver && msg.resultText) { gameOver = true; resultText = msg.resultText; }
   else checkGameEnd();
@@ -1260,10 +1300,22 @@ function applyState(msg) {
 
 function handleNet(msg) {
   switch (msg.type) {
-    case 'hello':
-      net.oppName = msg.name || 'Friend';
-      chatLine(net.oppName + ' joined.', 'sys');
-      if (net.isHost) sendState(moveHistory.length ? 'state' : 'start');
+    case 'hello': {
+      const firstHello = !net.handshakeDone;
+      net.oppName = cleanPlayerName(msg.name, 'Opponent');
+      if (firstHello) chatLine(oppDisplayName() + ' joined.', 'sys');
+      if (net.isHost && firstHello) {
+        net.handshakeDone = true;
+        sendState(moveHistory.length ? 'state' : 'start');
+      } else {
+        net.handshakeDone = true;
+      }
+      render();
+      break;
+    }
+    case 'name-update':
+      // Name typed/changed after connecting: update labels only, never reset the game.
+      net.oppName = cleanPlayerName(msg.name, 'Opponent');
       render();
       break;
     case 'start':
@@ -1278,6 +1330,7 @@ function handleNet(msg) {
       const mv = doMove({ from: msg.from, to: msg.to, promotion: msg.promotion }, 'remote');
       if (!mv) { requestSync(); break; }
       if (msg.clocks && !net.isHost) { clocks = { ...msg.clocks }; lastTick = Date.now(); renderPanels(); }
+      if (msg.fen && chess.fen() !== msg.fen) requestSync(); // positions diverged: host re-syncs
       void before;
       break;
     }
@@ -1288,17 +1341,20 @@ function handleNet(msg) {
       if (net.isHost) {
         if (clocks[msg.colour] <= 600) {
           clocks[msg.colour] = 0;
-          endGame('Time out — ' + (msg.colour === 'w' ? 'Black' : 'White') + ' wins on time!', true);
+          endGame('Time out — ' + playerNames()[msg.colour === 'w' ? 'b' : 'w'] + ' wins on time!', true);
         } else {
           netSend({ type: 'clock', clocks: { ...clocks } });
         }
       }
       break;
-    case 'resign':
-      endGame((net.oppName || 'Your friend') + ' resigned — you win!', false);
+    case 'resign': {
+      const loser = (msg.colour === 'w' || msg.colour === 'b') ? msg.colour : (humanColour === 'w' ? 'b' : 'w');
+      const names = playerNames();
+      endGame(names[loser] + ' resigned — ' + names[loser === 'w' ? 'b' : 'w'] + ' wins.', false);
       break;
+    }
     case 'draw-offer':
-      if (confirm((net.oppName || 'Your friend') + ' offers a draw. Accept?')) {
+      if (confirm(oppDisplayName() + ' offers a draw. Accept?')) {
         netSend({ type: 'draw-accept' });
         endGame('Draw — agreed', false);
       } else {
@@ -1310,10 +1366,10 @@ function handleNet(msg) {
       endGame('Draw — agreed', false);
       break;
     case 'draw-decline':
-      chatLine((net.oppName || 'Your friend') + ' declined the draw.', 'sys');
+      chatLine(oppDisplayName() + ' declined the draw.', 'sys');
       break;
     case 'rematch-request':
-      if (confirm((net.oppName || 'Your friend') + ' wants a rematch (colours swap). Accept?')) {
+      if (confirm(oppDisplayName() + ' wants a rematch (colours swap). Accept?')) {
         netSend({ type: 'rematch-accept' });
         startRematch();
       } else netSend({ type: 'rematch-decline' });
@@ -1322,13 +1378,15 @@ function handleNet(msg) {
       startRematch();
       break;
     case 'rematch-decline':
-      chatLine((net.oppName || 'Your friend') + ' declined the rematch.', 'sys');
+      chatLine(oppDisplayName() + ' declined the rematch.', 'sys');
       break;
     case 'gameover':
       if (!gameOver) endGame(msg.text || 'Game over', false);
       break;
     case 'chat':
-      chatLine((net.oppName || 'Friend') + ': ' + String(msg.text || '').slice(0, 300));
+      if (msg.name) net.oppName = cleanPlayerName(msg.name, net.oppName || 'Opponent');
+      chatLine(oppDisplayName() + ': ' + String(msg.text || '').slice(0, 300));
+      renderPanels();
       break;
   }
 }
@@ -1351,14 +1409,18 @@ function startRematch() {
 
 function createRoom(codeOverride) {
   if (typeof Peer === 'undefined') { setConn('PeerJS failed to load — check connection and refresh.', 'bad'); return; }
+  const reconnecting = !!codeOverride && (moveHistory.length > 0 || gameOver);
+  const keptOppName = reconnecting ? net.oppName : null;
   destroyPeer();
-  net.isHost = true;
+  net.isHost = true; net.oppName = keptOppName;
   net.roomCode = codeOverride || makeRoomCode();
-  const choice = $('hostColourSel').value;
-  net.hostColour = choice === 'random' ? (Math.random() < .5 ? 'w' : 'b') : choice;
-  humanColour = net.hostColour;
-  orientation = humanColour;
-  resetGame(true);
+  if (!reconnecting) {
+    const choice = $('hostColourSel').value;
+    net.hostColour = choice === 'random' ? (Math.random() < .5 ? 'w' : 'b') : choice;
+    humanColour = net.hostColour;
+    orientation = humanColour;
+    resetGame(true);
+  } // reconnecting: keep board, clocks, colour and orientation exactly as they were
   $('roomInfo').classList.remove('hidden');
   $('roomCodeOut').textContent = net.roomCode;
   $('shareLink').value = shareUrl(net.roomCode);
@@ -1378,12 +1440,17 @@ function createRoom(codeOverride) {
   render();
 }
 
-function joinRoom(code) {
+function joinRoom(code, isReconnect) {
   code = (code || '').trim().toUpperCase();
   if (code.length !== 6) { setConn('Enter the 6-character room code.', 'bad'); return; }
   if (typeof Peer === 'undefined') { setConn('PeerJS failed to load — check connection and refresh.', 'bad'); return; }
+  const keptOppName = isReconnect ? net.oppName : null;
   destroyPeer();
-  net.isHost = false; net.roomCode = code;
+  net.isHost = false; net.roomCode = code; net.oppName = keptOppName;
+  if (!isReconnect) {
+    humanColour = 'w'; orientation = 'w'; // provisional until host state arrives
+    resetGame(true); // clear any previous game so guest/host start from the same screen
+  } // reconnecting: keep the board; host state re-syncs it on hello
   setConn('Joining room ' + code + '…', 'wait');
   net.peer = new Peer({ debug: 0 });
   net.peer.on('open', () => {
@@ -1737,8 +1804,7 @@ function updateEvalBar() {
   const r = displayedEvalResult();
   const whitePct = r ? winPctWhite(r) : winPctFromCp(evaluateFor(displayChess()));
   const fill = $('evalFill'), score = $('evalScore'), bar = $('evalBar');
-  const bottomPct = orientation === 'w' ? whitePct : 100 - whitePct;
-  fill.style.height = bottomPct + '%';
+  fill.style.height = whitePct + '%'; // white share; anchored to White's side below
   fill.style.bottom = orientation === 'w' ? '0' : 'auto';
   fill.style.top = orientation === 'w' ? 'auto' : '0';
   score.textContent = r ? formatEval(r) : (evaluateFor(displayChess()) / 100).toFixed(1);
@@ -1815,6 +1881,10 @@ function setMode(newMode) {
     orientation = humanColour;
   }
   if (mode === 'local') orientation = 'w';
+  if (mode === 'friend' && !net.connected) {
+    // No stale colour/name from engine mode or a previous friend game.
+    humanColour = 'w'; orientation = 'w'; net.oppName = null;
+  }
   resetGame(true);
 }
 
@@ -1858,8 +1928,9 @@ $('resignBtn').addEventListener('click', () => {
   if (gameOver) return;
   if (!confirm('Resign this game?')) return;
   if (mode === 'friend') {
-    netSend({ type: 'resign' });
-    endGame('You resigned — ' + (net.oppName || 'your friend') + ' wins.', false);
+    netSend({ type: 'resign', colour: humanColour });
+    const names = playerNames();
+    endGame(names[humanColour] + ' resigned — ' + names[humanColour === 'w' ? 'b' : 'w'] + ' wins.', false);
   } else if (mode === 'engine') {
     endGame('You resigned — Muse Engine wins.', false);
   } else {
@@ -1894,14 +1965,14 @@ $('copyLinkBtn').addEventListener('click', async () => {
 $('reconnectBtn').addEventListener('click', () => {
   if (!net.roomCode) return;
   if (net.isHost) createRoom(net.roomCode);
-  else joinRoom(net.roomCode);
+  else joinRoom(net.roomCode, true);
 });
 function sendChat() {
   const text = $('chatInput').value.trim();
   if (!text) return;
   $('chatInput').value = '';
   chatLine(myName() + ': ' + text);
-  netSend({ type: 'chat', text });
+  netSend({ type: 'chat', text, name: myName() });
 }
 $('chatSendBtn').addEventListener('click', sendChat);
 $('chatInput').addEventListener('keydown', e => { if (e.key === 'Enter') sendChat(); });
@@ -1951,15 +2022,26 @@ try {
   if (saved.level) $('levelSel').value = saved.level;
   if (saved.time) $('timeSel').value = saved.time;
   if (saved.inc) $('incSel').value = saved.inc;
-  if (saved.name) $('nameInput').value = saved.name;
+  // Migration: older versions pre-filled every visitor's name field with the
+  // site owner's name and auto-saved it, so both players showed that name.
+  // A pre-v2 saved name equal to that old default is treated as "not set"
+  // (type your name once and it is remembered properly from then on).
+  if (saved.name && !(saved.nameVersion !== 2 && saved.name.trim().toLowerCase() === 'mohamed'))
+    $('nameInput').value = saved.name;
 } catch (e) {}
-for (const id of ['levelSel', 'timeSel', 'incSel', 'nameInput']) {
-  $(id).addEventListener('change', () => {
-    try { localStorage.setItem('muse-chess-settings', JSON.stringify({
-      level: $('levelSel').value, time: $('timeSel').value,
-      inc: $('incSel').value, name: $('nameInput').value })); } catch (e) {}
-  });
+function saveSettings() {
+  try { localStorage.setItem('muse-chess-settings', JSON.stringify({
+    level: $('levelSel').value, time: $('timeSel').value,
+    inc: $('incSel').value, name: $('nameInput').value, nameVersion: 2 })); } catch (e) {}
 }
+for (const id of ['levelSel', 'timeSel', 'incSel', 'nameInput']) {
+  $(id).addEventListener('change', saveSettings);
+}
+$('nameInput').addEventListener('input', () => {
+  saveSettings();
+  renderPanels(); // my player bar updates as I type
+  if (mode === 'friend' && net.connected) netSend({ type: 'name-update', name: myName() });
+});
 
 resetGame(true);
 initStockfish(); // warm up in background; label updates when known
@@ -1973,7 +2055,7 @@ if (roomParam) {
 }
 
 // Exposed for debugging/tests in the console.
-window.__museChess = { get chess() { return chess; }, evaluate, builtInMove, Chess,
+window.__museChess = { get chess() { return chess; }, evaluate, builtInMove, Chess, cleanPlayerName, friendDisplayNames, net,
   classifyMove, winPctFromCp, moveAccuracy, detectOpening, isBookMove, analysis, startReview };
 </script>
 </body>
