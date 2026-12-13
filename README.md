@@ -31,6 +31,10 @@ Built for Mohamed. Muse is his Jarvis; this is Muse's board.
   to move, snaps back otherwise. Click-to-move still works too. Dragging is
   transform-only (`translate3d` in `requestAnimationFrame`, cached board rect,
   no drop-shadow filters, no board re-render on pickup) so it stays smooth.
+  Rendering is incremental overall: the 64 squares are built once and only
+  changed squares repaint, panels/move-list repaint only when their inputs
+  change, and the 100 ms clock tick updates only the two clock labels.
+- **Full draw/end rules** — see "Draw and end-of-game rules" below.
 - Legal-move highlights, last-move and check highlighting, coordinates,
   captured pieces + material difference, move list in algebraic notation,
   promotion picker, undo (engine/local), resign, draw offers, sounds,
@@ -44,10 +48,20 @@ Built for Mohamed. Muse is his Jarvis; this is Muse's board.
 ## Game Review & analysis (free, open source)
 
 Hit **Review game** any time (or on the game-over screen). Stockfish analyses
-every position in your browser (depth 14, ~500 ms per position, with a
-progress bar and Cancel; results are cached per position). The board follows
+every position in your browser **in parallel**: up to 4 Stockfish 19 Lite
+workers (16 MB hash each, sized to your CPU cores) share the positions, with
+adaptive depth — book positions depth 10 / ~140 ms, normal positions
+depth 12 / ~260 ms — plus a progress bar with ETA and Cancel (Cancel also
+sends UCI `stop` to the workers). Results are cached per position/engine, and
+deeper cached results (e.g. from live analysis) are reused instead of
+recomputed; terminal positions (mate/stalemate/insufficient material) need
+no engine time at all. That makes a typical 60-position review roughly
+4 workers × 260 ms ÷ 4 ≈ **4 seconds of engine time** (plus worker start-up
+on first use), versus up to ~30 seconds for the old sequential
+depth-14 / 500 ms pass. The board follows
 the analysis position-by-position, critical positions (blunders, misses,
-brilliant/great candidates) are then deep-checked at depth 17, and when the
+brilliant/great candidates) are then deep-checked in parallel at depth 16,
+and when the
 review finishes the board **plays through the game automatically** — Play/Pause
 button, Slow/Normal/Fast speed, classification badge on the moved piece,
 best-move arrow, eval bar, move-list highlight with auto-scroll, eval-graph
@@ -59,7 +73,12 @@ claims Stockfish when the fallback is in use.
 You get, chess.com-Game-Review-style (inspired-by design; no Chess.com
 assets, logos or text):
 
-- **Accuracy %** for White and Black, and counts of every classification.
+- **Centred comparison table**: both players' names and **Accuracy %** at the
+  top centre, then one row per classification — White count and bar |
+  icon + label centred | Black bar and count — with the better side
+  highlighted (more is better for Brilliant/Great/Best/…; fewer is better
+  for Inaccuracy/Mistake/Miss/Blunder) and a one-line accuracy verdict, so
+  the difference between the two players reads at a glance.
 - **Move classifications** with icons in the move list: Brilliant (!!),
   Great (!), Best, Excellent, Good, Book, Inaccuracy (?!), Mistake (?),
   Miss, Blunder (??).
@@ -89,6 +108,37 @@ How the numbers work (also documented in `index.html`):
 - Per-move accuracy uses the Lichess formula
   `103.1668 * exp(-0.04354 * win% lost) - 3.1669`, clamped to 0–100 and
   averaged per player (Book moves count as 100).
+
+## Draw and end-of-game rules
+
+Implemented in all modes (engine, friend, local), following FIDE rules:
+
+- **Threefold repetition — claimable.** When the same position (pieces, side
+  to move, castling rights, and en passant only if a capture is really
+  possible) occurs for the third time, the player to move gets a
+  **Claim draw** banner. The game continues if they move instead.
+- **Fivefold repetition — automatic draw**, no claim needed.
+- **Fifty-move rule — claimable** at 100 halfmoves with no pawn move or
+  capture; **75-move rule (150 halfmoves) — automatic draw**. Checkmate on
+  the move that reaches fivefold/75 still wins.
+- **Stalemate, insufficient material** (king vs king, king + minor vs king,
+  same-colour bishops) — automatic draw.
+- **Timeout vs insufficient mating material**: if you flag but your opponent
+  has only a king, king + one minor, or same-colour bishops only, it is a
+  draw, not a loss.
+- **Resignation and agreed draws** (draw offers in friend/engine/local).
+- In friend games a guest's draw claim is validated by the host (referee)
+  against the authoritative position/history before both screens end, so
+  they always agree; automatic results sync from the host too. The engine
+  claims a claimable draw when it is not clearly winning, and a valid human
+  claim against the engine always succeeds.
+- The result, result code (`1-0` / `0-1` / `1/2-1/2`) and reason are shown
+  on the result screen, in the Game Review summary, and in copied PGN
+  headers (`Result` / `Termination`).
+
+Note: chess.js `isDraw()` lumps threefold + fifty-move + insufficient
+material together, so the site counts position repetitions and the halfmove
+clock itself to distinguish claimable from automatic draws.
 
 ## How to play with a friend
 
@@ -193,8 +243,11 @@ browser windows/tabs, create a game in one, join with the code in the other.
   there is no matchmaking, ratings, accounts or saved game history.
 - Clocks are friendly-game accurate, not tournament-grade; the host is referee.
 - Stockfish 19 Lite loads from a CDN (~1.85 MB wasm) on first engine use; the built-in
-  fallback covers failures. Game Review of a long game takes a few seconds
-  (depth/time per position is capped, with progress + cancel).
+  fallback covers failures. Game Review spawns up to 4 extra Stockfish
+  workers on first use (browser-cached wasm, 16 MB hash each), so the first
+  review includes worker start-up; later reviews reuse the pool and the
+  per-position cache. Very long games still take proportionally longer,
+  with progress, ETA and Cancel.
 - Opening detection covers common lines only (small built-in table), and
   Brilliant/Great detection is a documented heuristic, not Chess.com's
   proprietary algorithm — classifications will differ in edge cases.

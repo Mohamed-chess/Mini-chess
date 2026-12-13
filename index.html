@@ -7,6 +7,9 @@
 <meta name="description" content="Muse Chess: play chess online with a friend by room code or link, against the engine, or locally on one device. Free, no account.">
 <meta name="theme-color" content="#0e1a33">
 <meta http-equiv="Cache-Control" content="no-cache">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://unpkg.com" crossorigin>
+<link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%230e1a33'/%3E%3Ctext x='50' y='72' font-size='62' text-anchor='middle' fill='%23f5c86b'%3E%E2%99%9E%3C/text%3E%3C/svg%3E">
 <!-- PeerJS: WebRTC data channel + free cloud signalling. Exposes window.Peer -->
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
@@ -175,6 +178,43 @@
   .switch input{width:19px;height:19px;accent-color:#81b64c}
   textarea.pgn{width:100%;min-height:74px;background:#1f1d1b;color:#d8d3c8;border:1px solid #3a3733;border-radius:10px;padding:9px;font:12px ui-monospace,monospace}
   footer{color:#8f8a82!important} footer a{color:#a9c98b}
+  /* Claimable-draw banner: only shown to the player entitled to claim. */
+  #claimBar{display:none;align-items:center;gap:10px;justify-content:center;text-align:center;
+    margin:8px 10px 2px;padding:10px 12px;border-radius:12px;background:#fff3cd;color:#5c4300;
+    border:1px solid #e6c34a;font-weight:700;font-size:14px}
+  #claimBar.show{display:flex}
+  #claimDrawBtn{background:#81b64c;color:#fff;border:0;border-radius:10px;padding:9px 14px;
+    font:inherit;font-weight:900;cursor:pointer;white-space:nowrap}
+  #claimDrawBtn:hover{background:#6da33e}
+  button:focus-visible,select:focus-visible,input:focus-visible,.sq:focus-visible{
+    outline:3px solid #f7c948;outline-offset:2px}
+  #board{contain:layout paint}
+  .controls-card{contain:layout style}
+  /* Centred Game Review comparison: White | classification | Black.
+     The centre column is the fixed reference point; counts and bars grow
+     outward from it so the difference between the two players is obvious. */
+  .review-compare{background:#1f1d1b;border:1px solid #3a3733;border-radius:14px;padding:14px 12px 8px;margin:10px 0}
+  .compare-head{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;text-align:center;margin-bottom:6px}
+  .compare-head .who{font-weight:900;color:#fff;font-size:15px;overflow-wrap:anywhere}
+  .compare-head .acc{font-size:34px;font-weight:900;color:#fff;line-height:1.05;font-variant-numeric:tabular-nums}
+  .compare-head .acc-label{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#a8a29a;font-weight:800}
+  .compare-head .vs{color:#a8a29a;font-weight:900;font-size:13px}
+  .compare-head .better .acc{color:#95c46a}
+  .compare-row{display:grid;grid-template-columns:38px minmax(28px,1fr) 148px minmax(28px,1fr) 38px;
+    align-items:center;gap:7px;padding:5px 0;border-top:1px solid #2c2a27}
+  .compare-row .count{font-size:19px;font-weight:900;color:#d8d3c8;text-align:center;font-variant-numeric:tabular-nums}
+  .compare-row .count.winner{color:#fff;text-shadow:0 0 10px rgba(149,196,106,.8)}
+  .compare-row .count.loser{opacity:.42}
+  .compare-row .mid{display:flex;align-items:center;justify-content:center;gap:7px;font-weight:800;color:#e8e4dc;font-size:14px;white-space:nowrap}
+  .compare-row .mid .cls{margin-left:0;min-width:24px;height:24px;font-size:11.5px}
+  .compare-bar{height:9px;background:#2c2a27;border-radius:99px;overflow:hidden;display:flex}
+  .compare-bar.left{justify-content:flex-end}
+  .compare-bar>i{display:block;height:100%;border-radius:99px;transition:width .45s ease}
+  .compare-bar.left>i{background:linear-gradient(90deg,#5d8a37,#95c46a)}
+  .compare-bar.right>i{background:linear-gradient(90deg,#e8e4dc,#8f8a82)}
+  .compare-diff{text-align:center;color:#a8a29a;font-size:12.5px;font-weight:700;padding:7px 0 3px}
+  @media(max-width:560px){.compare-row{grid-template-columns:32px minmax(18px,1fr) 128px minmax(18px,1fr) 32px;gap:5px}
+    .compare-head .acc{font-size:28px}}
 </style>
 </head>
 <body>
@@ -214,6 +254,10 @@
 
     <div id="status">White to move</div>
     <div id="substatus"></div>
+    <div id="claimBar" role="status">
+      <span id="claimText"></span>
+      <button type="button" id="claimDrawBtn">Claim draw</button>
+    </div>
 
     <div class="row">
       <button class="btn gold grow" id="newGameBtn">New game</button>
@@ -342,11 +386,23 @@
       <label class="switch"><input type="checkbox" id="liveAnalysisToggle"> Live analysis (eval, best move &amp; line)</label>
       <p class="hint">Live analysis is off during a live friend game until it ends, so it can never help mid-game. Review uses a snapshot &mdash; your live game is untouched.</p>
       <div id="analysisSummary" class="hidden">
-        <div class="acc-row">
-          <div class="acc-box"><b id="accWhite">&ndash;</b><span id="accWhiteName">White accuracy</span></div>
-          <div class="acc-box"><b id="accBlack">&ndash;</b><span id="accBlackName">Black accuracy</span></div>
+        <div class="review-compare" aria-label="Game Review comparison">
+          <div class="compare-head">
+            <div id="compareWhiteHead">
+              <div class="who" id="accWhiteName">White</div>
+              <div class="acc" id="accWhite">&ndash;</div>
+              <div class="acc-label">Accuracy</div>
+            </div>
+            <div class="vs">VS</div>
+            <div id="compareBlackHead">
+              <div class="who" id="accBlackName">Black</div>
+              <div class="acc" id="accBlack">&ndash;</div>
+              <div class="acc-label">Accuracy</div>
+            </div>
+          </div>
+          <div id="clsCounts"></div>
+          <div class="compare-diff" id="compareDiff"></div>
         </div>
-        <table class="cls-counts" id="clsCounts"></table>
         <h2>Evaluation</h2>
         <svg id="evalGraph" viewBox="0 0 320 92" preserveAspectRatio="none" role="img" aria-label="Evaluation graph"></svg>
       </div>
@@ -426,6 +482,99 @@ function pieceSvg(colour, type) {
 const VALUES = { p:1, n:3, b:3, r:5, q:9, k:0 };
 const FILES = 'abcdefgh';
 
+
+/*PURE-RULES-START*/
+/* FIDE draw/end rules, pure and unit-tested in Node with chess.js.
+   Claimable (player to move may claim, game continues if they move instead):
+     - threefold repetition: same position (pieces, side to move, castling,
+       and en-passant only when an en-passant capture is actually possible)
+       occurs for the third time;
+     - fifty-move rule: 100 halfmoves with no pawn move or capture.
+   Automatic (arbiter/site ends the game immediately):
+     - fivefold repetition; 75 moves (150 halfmoves) without pawn move/capture.
+   Checkmate on the move that reaches 75 moves / fivefold still wins, so
+   callers check checkmate before automatic draws.
+   chess.js note: isThreefoldRepetition() is true at >=3 occurrences and
+   isDraw() lumps threefold + fifty-move + insufficient material together,
+   which is why the site counts positions/halfmoves itself instead of
+   auto-ending on isDraw(). */
+function positionKeyFromFen(fen) {
+  const parts = String(fen || '').trim().split(/\s+/);
+  if (parts.length < 4) return String(fen || '');
+  let ep = parts[3];
+  if (ep !== '-') {
+    // En passant only distinguishes a position if a pawn can really capture.
+    const rows = parts[0].split('/');
+    const file = 'abcdefgh'.indexOf(ep[0]);
+    const turn = parts[1];
+    const pawnRank = turn === 'w' ? 3 : 4; // board row index of pawns on 5th/4th rank
+    const pawn = turn === 'w' ? 'P' : 'p';
+    const captured = turn === 'w' ? 'p' : 'P';
+    const squareAt = (row, col) => {
+      if (row < 0 || row > 7 || col < 0 || col > 7 || !rows[row]) return null;
+      let c = 0;
+      for (const ch of rows[row]) {
+        if (/\d/.test(ch)) { const n = +ch; if (col < c + n) return null; c += n; }
+        else { if (c === col) return ch; c++; }
+      }
+      return null;
+    };
+    const canCapture = file >= 0 &&
+      squareAt(pawnRank, file) === captured &&
+      (squareAt(pawnRank, file - 1) === pawn || squareAt(pawnRank, file + 1) === pawn);
+    if (!canCapture) ep = '-';
+  }
+  return [parts[0], parts[1], parts[2], ep].join(' ');
+}
+function countRepetitions(fens) {
+  if (!fens || !fens.length) return 0;
+  const key = positionKeyFromFen(fens[fens.length - 1]);
+  let n = 0;
+  for (const fen of fens) if (positionKeyFromFen(fen) === key) n++;
+  return n;
+}
+function halfmoveClockFromFen(fen) {
+  const parts = String(fen || '').trim().split(/\s+/);
+  const n = parseInt(parts[4], 10);
+  return Number.isFinite(n) ? n : 0;
+}
+function drawClaimState(fens) {
+  const repetitions = countRepetitions(fens);
+  const halfmove = fens && fens.length ? halfmoveClockFromFen(fens[fens.length - 1]) : 0;
+  const automatic = repetitions >= 5 ? 'fivefold repetition'
+    : halfmove >= 150 ? 'seventyfive-move rule' : null;
+  const claimable = automatic ? null
+    : repetitions >= 3 ? 'threefold repetition'
+    : halfmove >= 100 ? 'fifty-move rule' : null;
+  return { repetitions, halfmove, claimable, automatic };
+}
+/* Can this colour checkmate by any possible series of legal moves, for
+   timeout purposes? Simplified to the standard online rule: a lone king,
+   or king + one minor piece, cannot mate a bare king; bishops all on one
+   colour with nothing else on the board cannot mate either. Pawns, rooks,
+   queens, two minors, or bishop+knight can mate. */
+function hasMatingMaterial(pieces, colour) {
+  const mine = pieces.filter(x => x && x.color === colour);
+  const others = pieces.filter(x => x && x.color !== colour && x.type !== 'k');
+  if (mine.some(x => x.type === 'p' || x.type === 'r' || x.type === 'q')) return true;
+  const minors = mine.filter(x => x.type === 'n' || x.type === 'b');
+  const bishops = pieces.filter(x => x && x.type === 'b' && x.square);
+  if (pieces.every(x => !x || x.type === 'k' || x.type === 'b') && bishops.length &&
+      bishops.every(x => (('abcdefgh'.indexOf(x.square[0]) + (+x.square[1])) % 2) ===
+                         (('abcdefgh'.indexOf(bishops[0].square[0]) + (+bishops[0].square[1])) % 2)))
+    return false; // bishops all on one colour: no mate is possible
+  if (minors.length >= 2) return true;
+  if (minors.length === 1) return others.length > 0; // help-mate blockers exist
+  return false;
+}
+function timeoutResult(pieces, flaggedColour) {
+  const winner = flaggedColour === 'w' ? 'b' : 'w';
+  return hasMatingMaterial(pieces, winner)
+    ? { code: winner === 'w' ? '1-0' : '0-1', winner, reason: 'timeout' }
+    : { code: '1/2-1/2', winner: null, reason: 'timeout vs insufficient mating material' };
+}
+/*PURE-RULES-END*/
+
 let chess = new Chess();
 let mode = 'engine';               // engine | friend | local
 let orientation = 'w';             // colour at the bottom
@@ -435,6 +584,8 @@ let legalForSelected = [];
 let lastMove = null;               // {from,to}
 let gameOver = false;
 let resultText = '';
+let resultCode = '';      // '1-0' | '0-1' | '1/2-1/2' | ''
+let resultReason = '';    // e.g. 'threefold repetition', 'fifty-move rule'
 let moveHistory = [];              // verbose moves from chess.js
 let pendingPromo = null;           // {from,to}
 let engineThinking = false;
@@ -442,7 +593,8 @@ let soundOn = true;
 /* Analysis / Game Review state. Review works on a snapshot (fens+moves) so a
    live friend game underneath is never disturbed and nothing is sent to the opponent. */
 const analysis = { active:false, reviewing:false, cancel:false, viewIndex:0, playing:false, playTimer:null, graphPts:[],
-  moves:[], fens:[], results:[], classes:[], live:false, liveResult:null, liveFen:null, opening:'' };
+  moves:[], fens:[], results:[], classes:[], live:false, liveResult:null, liveFen:null, opening:'',
+  resultText:'', resultCode:'', resultReason:'' };
 const analysisCache = new Map(); // fen -> engine result at review depth
 
 let timeControl = 300;             // seconds, 0 = none
@@ -475,75 +627,111 @@ const sndMove = () => beep(520), sndCapture = () => beep(300, .1, 'triangle', .0
 /* ============================== board UI ============================== */
 function squareName(file, rank) { return FILES[file] + (rank + 1); } // file 0-7 a-h, rank 0-7 = 1-8
 
+let displayChessCache = { fen: null, chess: null };
 function displayChess() {
-  return analysis.active ? new Chess(analysis.fens[analysis.viewIndex]) : chess;
+  if (!analysis.active) return chess;
+  const fen = analysis.fens[analysis.viewIndex];
+  if (displayChessCache.fen !== fen) displayChessCache = { fen, chess: new Chess(fen) };
+  return displayChessCache.chess;
+}
+function escapeHtml(x) {
+  return String(x == null ? '' : x).replace(/[&<>"']/g, c =>
+    ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 }
 function displayMoves() {
   return analysis.active ? analysis.moves.slice(0, analysis.viewIndex) : moveHistory;
 }
 let squareEls = new Map();
+let squareState = new Map();   // sq -> signature of what is painted there
+let boardOrientationBuilt = null;
+/* Incremental board rendering: the 64 square buttons are built once and
+   reused; a render only touches squares whose piece/highlight/badge/target
+   signature changed (usually 2-4 squares per move, not all 64). Flipping
+   re-orders the existing nodes instead of rebuilding them. */
+function buildBoardSquares() {
+  boardEl.innerHTML = ''; squareEls = new Map(); squareState = new Map();
+  for (let rank = 7; rank >= 0; rank--) for (let file = 0; file < 8; file++) {
+    const sq = squareName(file, rank);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'sq ' + (((file + rank) % 2 === 1) ? 'light' : 'dark');
+    btn.dataset.square = sq;
+    btn.setAttribute('role', 'gridcell');
+    btn.addEventListener('pointerdown', e => onPointerDown(e, sq));
+    btn.addEventListener('click', () => onSquareTap(sq));
+    squareEls.set(sq, btn);
+  }
+  boardOrientationBuilt = null;
+}
 function render() {
+  if (!squareEls.size) buildBoardSquares();
   const dc = displayChess();
-  const board = dc.board(); // [rank8..rank1][file a..h], {type,color}|null
+  const board = dc.board();
   const turn = dc.turn();
   const inCheck = dc.isCheck ? dc.isCheck() : dc.inCheck();
   let kingSq = null;
   if (inCheck) {
     for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
-      const p = board[r][f];
-      if (p && p.type === 'k' && p.color === turn) kingSq = squareName(f, 7 - r);
+      const pc = board[r][f];
+      if (pc && pc.type === 'k' && pc.color === turn) kingSq = squareName(f, 7 - r);
     }
   }
   const targets = new Map(legalForSelected.map(m => [m.to, m]));
-  boardEl.innerHTML = ''; squareEls = new Map();
   const ranks = orientation === 'w' ? [7,6,5,4,3,2,1,0] : [0,1,2,3,4,5,6,7];
   const files = orientation === 'w' ? [0,1,2,3,4,5,6,7] : [7,6,5,4,3,2,1,0];
+  if (boardOrientationBuilt !== orientation) {
+    // Re-order existing nodes (appendChild moves them); coords repaint via
+    // signature change below because edge squares change.
+    for (const rank of ranks) for (const file of files)
+      boardEl.appendChild(squareEls.get(squareName(file, rank)));
+    boardOrientationBuilt = orientation;
+    squareState.clear();
+  }
+  const lm = analysis.active
+    ? (analysis.viewIndex > 0 ? analysis.moves[analysis.viewIndex - 1] : null) : lastMove;
+  const cls = analysis.active && analysis.viewIndex > 0
+    ? analysis.classes[analysis.viewIndex - 1] : null;
   for (const rank of ranks) {
     for (const file of files) {
       const sq = squareName(file, rank);
       const piece = board[7 - rank][file];
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'sq ' + (((file + rank) % 2 === 1) ? 'light' : 'dark');
-      btn.dataset.square = sq;
-      btn.setAttribute('role', 'gridcell');
+      const isTarget = targets.has(sq);
+      const badge = cls && analysis.moves[analysis.viewIndex - 1].to === sq ? cls.key : '';
+      const sig = [
+        piece ? piece.color + piece.type : '',
+        lm && (lm.from === sq || lm.to === sq) ? 'L' : '',
+        selected === sq ? 'S' : '',
+        kingSq === sq ? 'C' : '',
+        isTarget ? (piece ? 'R' : 'D') : '',
+        file === files[0] ? 'r' + (rank + 1) : '',
+        rank === ranks[7] ? 'f' + FILES[file] : '',
+        badge,
+        piece && canDragPiece(piece) ? 'G' : '',
+        drag && drag.active && drag.from === sq ? 'X' : ''
+      ].join('|');
+      if (squareState.get(sq) === sig) continue;
+      squareState.set(sq, sig);
+      const btn = squareEls.get(sq);
+      btn.className = 'sq ' + (((file + rank) % 2 === 1) ? 'light' : 'dark') +
+        (lm && (lm.from === sq || lm.to === sq) ? ' lastmove' : '') +
+        (selected === sq ? ' selected' : '') +
+        (kingSq === sq ? ' check' : '') +
+        (piece && canDragPiece(piece) ? ' draggable' : '') +
+        (drag && drag.active && drag.from === sq ? ' drag-source' : '');
       btn.setAttribute('aria-label', sq + (piece ? ' ' + (piece.color === 'w' ? 'white ' : 'black ') + piece.type : ''));
-      const lm = analysis.active
-        ? (analysis.viewIndex > 0 ? analysis.moves[analysis.viewIndex - 1] : null) : lastMove;
-      if (lm && (lm.from === sq || lm.to === sq)) btn.classList.add('lastmove');
-      if (selected === sq) btn.classList.add('selected');
-      if (kingSq === sq) btn.classList.add('check');
-      if (file === files[0]) {
-        const c = document.createElement('span'); c.className = 'coord rank'; c.textContent = rank + 1; btn.appendChild(c);
-      }
-      if (rank === ranks[7]) {
-        const c = document.createElement('span'); c.className = 'coord file'; c.textContent = FILES[file]; btn.appendChild(c);
-      }
-      if (targets.has(sq)) {
-        const d = document.createElement('span');
-        d.className = piece ? 'ring' : 'dot'; btn.appendChild(d);
-      }
-      if (piece) btn.insertAdjacentHTML('beforeend', pieceSvg(piece.color, piece.type));
-      if (analysis.active && analysis.viewIndex > 0 && analysis.classes[analysis.viewIndex - 1] &&
-          analysis.moves[analysis.viewIndex - 1].to === sq) {
-        const c = analysis.classes[analysis.viewIndex - 1];
-        const badge = document.createElement('span');
-        badge.className = 'cls-badge cls-' + c.key; badge.textContent = c.icon;
-        badge.title = c.label; btn.appendChild(badge);
-      }
-      if (piece && canDragPiece(piece)) btn.classList.add('draggable');
-      if (drag && drag.active && drag.from === sq) btn.classList.add('drag-source');
-      btn.addEventListener('pointerdown', e => onPointerDown(e, sq));
-      btn.addEventListener('click', () => onSquareTap(sq));
-      squareEls.set(sq, btn);
-      boardEl.appendChild(btn);
+      let html = '';
+      if (file === files[0]) html += '<span class="coord rank">' + (rank + 1) + '</span>';
+      if (rank === ranks[7]) html += '<span class="coord file">' + FILES[file] + '</span>';
+      if (isTarget) html += '<span class="' + (piece ? 'ring' : 'dot') + '"></span>';
+      if (piece) html += pieceSvg(piece.color, piece.type);
+      if (badge) html += '<span class="cls-badge cls-' + cls.key + '" title="' + cls.label + '">' + cls.icon + '</span>';
+      btn.innerHTML = html;
     }
   }
   renderPanels();
   drawArrow();
   updateEvalBar();
 }
-
 function capturedInfo() {
   const byWhite = [], byBlack = []; // pieces each side has captured
   for (const m of displayMoves()) {
@@ -596,37 +784,90 @@ function fmtClock(ms) {
   return m + ':' + String(s).padStart(2, '0');
 }
 
+/* Cached panel rendering: the 100 ms clock tick only updates the two clock
+   labels; names/captured/move-list/opening repaint only when their inputs
+   actually change. Move-list clicks use one delegated listener (below). */
+const panelCache = { cap:'', status:'', moves:'', opening:'', claim:'' };
+function setTextIfChanged(el, text) { if (el.textContent !== text) el.textContent = text; }
+function renderClocks() {
+  const topColour = orientation === 'w' ? 'b' : 'w';
+  const botColour = orientation;
+  const turn = chess.turn();
+  for (const [el, colour] of [[$('topClock'), topColour], [$('botClock'), botColour]]) {
+    setTextIfChanged(el, fmtClock(clocks[colour]));
+    const cls = 'clock' + (timeControl === 0 ? ' off' :
+      (clocks[colour] < 20000 && !gameOver ? ' low' : (turn === colour && clockRunning && !gameOver ? ' active' : '')));
+    if (el.className !== cls) el.className = cls;
+  }
+}
+let drawStateCache = { key: '', state: null };
+function currentDrawState() {
+  const key = moveHistory.length + '|' + chess.fen();
+  if (drawStateCache.key === key) return drawStateCache.state;
+  const fens = moveHistory.length
+    ? [moveHistory[0].before, ...moveHistory.map(m => m.after)] : [chess.fen()];
+  drawStateCache = { key, state: drawClaimState(fens) };
+  return drawStateCache.state;
+}
+function claimEntitlement() {
+  // Who may claim right now, and am I that player on this device?
+  if (gameOver || analysis.active) return null;
+  const st = currentDrawState();
+  if (!st.claimable) return null;
+  const entitled = chess.turn();
+  const mine = mode === 'local' ? true : entitled === humanColour;
+  return { ...st, entitled, mine };
+}
+function renderClaimBar() {
+  const ent = claimEntitlement();
+  if (panelCache.claim === 'claim-pending' && ent && ent.mine) return;
+  const key = ent ? [ent.claimable, ent.entitled, ent.mine, ent.repetitions, ent.halfmove, mode].join('|') : '';
+  if (key === panelCache.claim) return;
+  panelCache.claim = key;
+  const bar = $('claimBar');
+  if (!ent || (mode === 'friend' && !net.connected)) { bar.classList.remove('show'); return; }
+  const label = ent.claimable === 'threefold repetition'
+    ? 'Threefold repetition — this position has occurred ' + ent.repetitions + ' times.'
+    : 'Fifty-move rule — ' + ent.halfmove + ' halfmoves with no pawn move or capture.';
+  if (ent.mine) {
+    $('claimText').textContent = label + ' ' +
+      (mode === 'local' ? (ent.entitled === 'w' ? 'White' : 'Black') + ' to move may claim a draw.'
+                        : 'You may claim a draw now, or play on.');
+    $('claimDrawBtn').style.display = '';
+  } else {
+    $('claimText').textContent = label + ' ' +
+      (mode === 'engine' ? 'The engine may claim a draw.' : oppDisplayName() + ' may claim a draw.');
+    $('claimDrawBtn').style.display = 'none';
+  }
+  bar.classList.add('show');
+}
 function renderPanels() {
   const names = playerNames();
   const topColour = orientation === 'w' ? 'b' : 'w';
   const botColour = orientation;
   const cap = capturedInfo();
-  const capHtml = (pieces, colour) => pieces.map(p => pieceSvg(colour, p)).join('');
-  // top player shows pieces THEY captured (opponent-coloured glyphs)
-  const topCap = topColour === 'w' ? cap.byWhite : cap.byBlack;
-  const botCap = botColour === 'w' ? cap.byWhite : cap.byBlack;
-  const topDiff = topColour === 'w' ? cap.diff : -cap.diff;
-  const botDiff = -topDiff;
-
-  $('topName').textContent = names[topColour];
-  $('botName').textContent = names[botColour];
-  $('topAvatar').innerHTML = pieceSvg(topColour, 'p');
-  $('botAvatar').innerHTML = pieceSvg(botColour, 'p');
-  $('topAvatar').className = 'avatar' + (topColour === 'w' ? ' light' : '');
-  $('botAvatar').className = 'avatar' + (botColour === 'w' ? ' light' : '');
-  $('topCaptured').innerHTML = capHtml(topCap, topColour === 'w' ? 'b' : 'w');
-  $('botCaptured').innerHTML = capHtml(botCap, botColour === 'w' ? 'b' : 'w');
-  $('topMat').textContent = topDiff > 0 ? '+' + topDiff : '';
-  $('botMat').textContent = botDiff > 0 ? '+' + botDiff : '';
+  const capKey = [orientation, names.w, names.b, cap.byWhite.join(''), cap.byBlack.join(''), cap.diff].join('|');
+  if (capKey !== panelCache.cap) {
+    panelCache.cap = capKey;
+    const capHtml = (pieces, colour) => pieces.map(pc => pieceSvg(colour, pc)).join('');
+    const topCap = topColour === 'w' ? cap.byWhite : cap.byBlack;
+    const botCap = botColour === 'w' ? cap.byWhite : cap.byBlack;
+    const topDiff = topColour === 'w' ? cap.diff : -cap.diff;
+    $('topName').textContent = names[topColour];
+    $('botName').textContent = names[botColour];
+    $('topAvatar').innerHTML = pieceSvg(topColour, 'p');
+    $('botAvatar').innerHTML = pieceSvg(botColour, 'p');
+    $('topAvatar').className = 'avatar' + (topColour === 'w' ? ' light' : '');
+    $('botAvatar').className = 'avatar' + (botColour === 'w' ? ' light' : '');
+    $('topCaptured').innerHTML = capHtml(topCap, topColour === 'w' ? 'b' : 'w');
+    $('botCaptured').innerHTML = capHtml(botCap, botColour === 'w' ? 'b' : 'w');
+    $('topMat').textContent = topDiff > 0 ? '+' + topDiff : '';
+    $('botMat').textContent = topDiff < 0 ? '+' + (-topDiff) : '';
+  }
+  renderClocks();
+  renderClaimBar();
 
   const turn = chess.turn();
-  for (const [el, colour] of [[$('topClock'), topColour], [$('botClock'), botColour]]) {
-    el.textContent = fmtClock(clocks[colour]);
-    el.className = 'clock' + (timeControl === 0 ? ' off' :
-      (clocks[colour] < 20000 && !gameOver ? ' low' : (turn === colour && clockRunning && !gameOver ? ' active' : '')));
-  }
-
-  // status
   let status, sub = '';
   if (analysis.active) {
     const i = analysis.viewIndex;
@@ -649,38 +890,46 @@ function renderPanels() {
     if (mode === 'engine') sub = turn === humanColour ? 'Your move.' : '';
     if (mode === 'friend') sub = turn === humanColour ? 'Your move.' : 'Waiting for ' + oppDisplayName() + '…';
   }
-  $('status').textContent = status;
-  $('substatus').textContent = sub;
-
-  // move list (with Game Review classification badges when available)
-  const shownMoves = analysis.active ? analysis.moves : moveHistory;
-  const mv = $('moves');
-  if (!shownMoves.length) { mv.innerHTML = '<span class="empty">No moves yet.</span>'; }
-  else {
-    const badge = i => {
-      const c = analysis.classes[i];
-      return c ? ' <span class="cls cls-' + c.key + '" title="' + c.label + '">' + c.icon + '</span>' : '';
-    };
-    let html = '<table>';
-    for (let i = 0; i < shownMoves.length; i += 2) {
-      const w = shownMoves[i], b = shownMoves[i + 1];
-      const cur = analysis.active ? analysis.viewIndex - 1 : moveHistory.length - 1;
-      html += '<tr><td class="num">' + (i / 2 + 1) + '.</td>' +
-        '<td data-ply="' + i + '" class="' + (i === cur ? 'cur' : '') + '">' + w.san + badge(i) + '</td>' +
-        '<td data-ply="' + (i + 1) + '" class="' + (b && i + 1 === cur ? 'cur' : '') + '">' + (b ? b.san + badge(i + 1) : '') + '</td></tr>';
-    }
-    mv.innerHTML = html + '</table>';
-    mv.querySelectorAll('td[data-ply]').forEach(td => td.addEventListener('click', () => {
-      const ply = parseInt(td.dataset.ply, 10);
-      if (ply < shownMoves.length) enterAnalysisView(ply + 1);
-    }));
-    if (!analysis.active) mv.scrollTop = mv.scrollHeight;
-    else { const curEl = mv.querySelector('td.cur'); if (curEl) mv.scrollTop = Math.max(0, curEl.offsetTop - mv.clientHeight / 2); }
+  const statusKey = status + '|' + sub;
+  if (statusKey !== panelCache.status) {
+    panelCache.status = statusKey;
+    $('status').textContent = status;
+    $('substatus').textContent = sub;
   }
-  const opening = detectOpening(shownMoves.map(m => m.san));
-  $('openingName').textContent = 'Opening: ' + (opening ? opening.name + (opening.eco ? ' (' + opening.eco + ')' : '') : '—');
+
+  const shownMoves = analysis.active ? analysis.moves : moveHistory;
+  const movesKey = [analysis.active, analysis.viewIndex, shownMoves.length,
+    analysis.classes.length, shownMoves.length ? shownMoves[shownMoves.length - 1].san : ''].join('|');
+  if (movesKey !== panelCache.moves) {
+    panelCache.moves = movesKey;
+    const mv = $('moves');
+    if (!shownMoves.length) { mv.innerHTML = '<span class="empty">No moves yet.</span>'; }
+    else {
+      const badge = i => {
+        const c = analysis.classes[i];
+        return c ? ' <span class="cls cls-' + c.key + '" title="' + c.label + '">' + c.icon + '</span>' : '';
+      };
+      let html = '<table>';
+      for (let i = 0; i < shownMoves.length; i += 2) {
+        const w = shownMoves[i], b = shownMoves[i + 1];
+        const cur = analysis.active ? analysis.viewIndex - 1 : moveHistory.length - 1;
+        html += '<tr><td class="num">' + (i / 2 + 1) + '.</td>' +
+          '<td data-ply="' + i + '" class="' + (i === cur ? 'cur' : '') + '">' + w.san + badge(i) + '</td>' +
+          '<td data-ply="' + (i + 1) + '" class="' + (b && i + 1 === cur ? 'cur' : '') + '">' + (b ? b.san + badge(i + 1) : '') + '</td></tr>';
+      }
+      mv.innerHTML = html + '</table>';
+      if (!analysis.active) mv.scrollTop = mv.scrollHeight;
+      else { const curEl = mv.querySelector('td.cur'); if (curEl) mv.scrollTop = Math.max(0, curEl.offsetTop - mv.clientHeight / 2); }
+    }
+    const opening = detectOpening(shownMoves.map(m => m.san));
+    const openingText = 'Opening: ' + (opening ? opening.name + (opening.eco ? ' (' + opening.eco + ')' : '') : '—');
+    if (openingText !== panelCache.opening) {
+      panelCache.opening = openingText;
+      $('openingName').textContent = openingText;
+    }
+  }
   $('undoBtn').disabled = analysis.active || gameOver || engineThinking || mode === 'friend' || moveHistory.length === 0;
-  $('resignBtn').disabled = gameOver || moveHistory.length === 0 && mode !== 'friend';
+  $('resignBtn').disabled = gameOver || (moveHistory.length === 0 && mode !== 'friend');
   $('drawBtn').disabled = gameOver;
 }
 
@@ -746,7 +995,12 @@ function squareFromPoint(clientX, clientY) {
   return squareFromRect(boardEl.getBoundingClientRect(), clientX, clientY);
 }
 /* Lightweight selection update: no board rebuild, just classes + dots. */
+let lastSelectionPainted = new Set();
 function showSelection() {
+  // Only squares whose selection paint changed need repainting next render.
+  for (const sq of lastSelectionPainted) squareState.delete(sq);
+  lastSelectionPainted = new Set([selected, ...legalForSelected.map(m => m.to)].filter(Boolean));
+  for (const sq of lastSelectionPainted) squareState.delete(sq);
   for (const [sq, el] of squareEls) {
     el.classList.toggle('selected', sq === selected);
     el.querySelectorAll('.dot,.ring').forEach(d => d.remove());
@@ -890,35 +1144,99 @@ function doMove(moveObj, source) {
   return mv;
 }
 
-function endGame(text, notify) {
+function endGame(text, notify, meta) {
   if (gameOver) return;
   gameOver = true; resultText = text; clockRunning = false;
+  resultCode = (meta && meta.code) || resultCode || '';
+  resultReason = (meta && meta.reason) || resultReason || '';
   selected = null; legalForSelected = [];
   sndEnd();
-  if (notify && mode === 'friend' && net.connected) netSend({ type: 'gameover', text });
+  if (notify && mode === 'friend' && net.connected)
+    netSend({ type: 'gameover', text, code: resultCode, reason: resultReason });
   $('resultTitle').textContent = text;
   $('resultText').textContent = mode === 'friend' ? 'Tap Play again to ask for a rematch (colours swap).' : 'Tap Play again for a fresh game.';
   $('resultOverlay').classList.add('show');
+  panelCache.claim = ''; // force claim bar to hide
   render();
 }
-
+function drawEndText(reason) {
+  return 'Draw — ' + reason;
+}
 function checkGameEnd() {
+  if (gameOver) return true;
+  const names = playerNames();
+  // Checkmate first: mate on the 75th-move / fivefold move still wins.
   if (chess.isCheckmate()) {
     const winnerColour = chess.turn() === 'w' ? 'b' : 'w';
-    endGame('Checkmate — ' + playerNames()[winnerColour] + ' wins!', false);
-  } else if (chess.isStalemate()) endGame('Draw — stalemate', false);
-  else if (chess.isInsufficientMaterial()) endGame('Draw — insufficient material', false);
-  else if (chess.isThreefoldRepetition()) endGame('Draw — threefold repetition', false);
-  else if (chess.isDraw()) endGame('Draw — fifty-move rule', false);
+    endGame('Checkmate — ' + names[winnerColour] + ' wins!',
+      mode === 'friend' && net.isHost,
+      { code: winnerColour === 'w' ? '1-0' : '0-1', reason: 'checkmate' });
+    return true;
+  }
+  if (chess.isStalemate()) {
+    endGame(drawEndText('stalemate'), mode === 'friend' && net.isHost,
+      { code: '1/2-1/2', reason: 'stalemate' });
+    return true;
+  }
+  if (chess.isInsufficientMaterial()) {
+    endGame(drawEndText('insufficient material'), mode === 'friend' && net.isHost,
+      { code: '1/2-1/2', reason: 'insufficient material' });
+    return true;
+  }
+  const st = currentDrawState();
+  if (st.automatic) {
+    const reason = st.automatic === 'fivefold repetition'
+      ? 'fivefold repetition (automatic)' : '75-move rule (automatic)';
+    endGame(drawEndText(reason), mode === 'friend' && net.isHost,
+      { code: '1/2-1/2', reason });
+    return true;
+  }
+  // Threefold / fifty-move are CLAIMABLE only: the game continues unless
+  // the player to move claims (banner), the engine claims, or a friend
+  // claim is validated by the host. See claimEntitlement/renderClaimBar.
+  return false;
 }
-
+/* Claim a threefold/fifty-move draw. Local/engine: immediate if entitled.
+   Friend: host validates (guest claims wait for host confirmation so both
+   screens always agree); host claims end + notify the guest. */
+function claimDraw() {
+  const ent = claimEntitlement();
+  if (!ent || !ent.mine) return;
+  const reason = ent.claimable;
+  if (mode === 'friend') {
+    if (!net.connected) return;
+    if (net.isHost) {
+      endGame(drawEndText(reason + ' (claimed)'), true,
+        { code: '1/2-1/2', reason: reason + ' (claimed)' });
+    } else {
+      netSend({ type: 'draw-claim', colour: humanColour, reason,
+                fen: chess.fen(), repetitions: ent.repetitions, halfmove: ent.halfmove });
+      $('claimText').textContent = 'Draw claim sent — waiting for the host to confirm…';
+      $('claimDrawBtn').style.display = 'none';
+      panelCache.claim = 'claim-pending';
+    }
+    return;
+  }
+  endGame(drawEndText(reason + ' (claimed)'), false,
+    { code: '1/2-1/2', reason: reason + ' (claimed)' });
+}
+function boardPieces() {
+  const out = [];
+  const board = chess.board();
+  for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
+    const pc = board[r][f];
+    if (pc) out.push({ type: pc.type, color: pc.color, square: squareName(f, 7 - r) });
+  }
+  return out;
+}
 function resetGame(keepNet) {
   exitAnalysis(true);
   analysis.classes = []; analysis.results = []; analysis.moves = []; analysis.fens = []; analysis.opening = '';
   analysis.liveResult = null; analysis.liveFen = null;
   chess = new Chess();
   moveHistory = []; lastMove = null; selected = null; legalForSelected = [];
-  gameOver = false; resultText = ''; engineThinking = false; flagClaimed = false;
+  gameOver = false; resultText = ''; resultCode = ''; resultReason = ''; engineThinking = false; flagClaimed = false;
+  panelCache.claim = ''; panelCache.moves = ''; panelCache.cap = ''; panelCache.status = '';
   timeControl = parseInt($('timeSel').value, 10);
   increment = parseInt($('incSel').value, 10);
   clocks = { w: timeControl * 1000, b: timeControl * 1000 };
@@ -950,12 +1268,11 @@ setInterval(() => {
     clocks[turn] = 0;
     onFlag(turn);
   }
-  renderPanels();
+  renderClocks(); // 100 ms tick touches only the two clock labels
 }, 100);
 
 function onFlag(colour) {
   if (gameOver || flagClaimed) return;
-  const winner = playerNames()[colour === 'w' ? 'b' : 'w'];
   if (mode === 'friend' && net.connected && !net.isHost) {
     // Guest: ask host (referee) to confirm.
     flagClaimed = true;
@@ -963,9 +1280,15 @@ function onFlag(colour) {
     $('substatus').textContent = 'Flag! Waiting for host to confirm…';
     return;
   }
-  endGame('Time out — ' + winner + ' wins on time!', true);
+  const res = timeoutResult(boardPieces(), colour);
+  if (!res.winner) {
+    endGame('Draw — time out vs insufficient mating material', true,
+      { code: res.code, reason: res.reason });
+  } else {
+    endGame('Time out — ' + playerNames()[res.winner] + ' wins on time!', true,
+      { code: res.code, reason: 'timeout' });
+  }
 }
-
 /* ============================== built-in engine (fallback) ============================== */
 const PST = {
   p:[0,0,0,0,0,0,0,0, 50,50,50,50,50,50,50,50, 10,10,20,30,30,20,10,10, 5,5,10,25,25,10,5,5,
@@ -1072,25 +1395,76 @@ const SF_ENGINES = [
     js: 'https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.0/stockfish.js',
     wasm: null, timeout: 12000 }
 ];
-let sfWorker = null, sfState = 'unknown', sfLabel = 'Stockfish'; // unknown | loading | ready | failed
-let sfWaiters = [];       // {match(line)->bool, resolve, timer}
-let sfListeners = [];     // fn(line) observers, e.g. analysis info lines
-let sfOpQueue = Promise.resolve(); // serialise every UCI search (play + analysis)
-function sfEnqueue(fn) { const run = sfOpQueue.then(fn, fn); sfOpQueue = run.catch(() => {}); return run; }
+let sfHandle = null, sfState = 'unknown', sfLabel = 'Stockfish'; // unknown | loading | ready | failed
 let sfQueue = Promise.resolve();
+let analysisPool = null;        // extra Stockfish workers for parallel Game Review
+let analysisPoolPromise = null;
 
-function sfSend(cmd) { if (sfWorker) sfWorker.postMessage(cmd); }
-function sfWait(match, timeoutMs) {
-  return new Promise((resolve, reject) => {
+/* One Stockfish worker handle: its own UCI queue/waiters/listeners, so the
+   main engine (play/live) and each review-pool worker can search in
+   parallel without their info/bestmove lines crossing. */
+function makeSfHandle(worker, label, hashMb) {
+  const h = { worker, label, waiters: [], listeners: [], queue: Promise.resolve() };
+  h.enqueue = fn => { const run = h.queue.then(fn, fn); h.queue = run.catch(() => {}); return run; };
+  h.send = cmd => { try { worker.postMessage(cmd); } catch (e) {} };
+  h.wait = (match, timeoutMs) => new Promise((resolve, reject) => {
     const w = { match, resolve, timer: null };
     w.timer = setTimeout(() => {
-      sfWaiters = sfWaiters.filter(x => x !== w);
+      h.waiters = h.waiters.filter(x => x !== w);
       reject(new Error('stockfish timeout'));
     }, timeoutMs);
-    sfWaiters.push(w);
+    h.waiters.push(w);
   });
+  h.stop = () => h.send('stop');
+  worker.onmessage = e => {
+    const line = String(e.data || '');
+    for (const fn of h.listeners.slice()) { try { fn(line); } catch (err) {} }
+    h.waiters = h.waiters.filter(w => {
+      if (w.match(line)) { clearTimeout(w.timer); w.resolve(line); return false; }
+      return true;
+    });
+  };
+  worker.onerror = () => { if (h === sfHandle) { sfState = 'failed'; updateEngineLabel(); } };
+  h.send('setoption name Hash value ' + (hashMb || 64));
+  h.analyse = (fen, depth, movetime) => h.enqueue(async () => {
+    const turn = fen.split(' ')[1] || 'w';
+    const lines = {};
+    const listener = line => {
+      if (!line.startsWith('info ') || !line.includes(' pv ')) return;
+      const get = key => { const m = line.match(new RegExp('\\b' + key + ' (-?\\d+)')); return m ? parseInt(m[1], 10) : null; };
+      const mpv = get('multipv') || 1;
+      const pv = line.split(' pv ')[1].trim().split(/\s+/);
+      lines[mpv] = { depth: get('depth') || 0, cp: get('score cp'), mate: get('score mate'), pv };
+    };
+    h.listeners.push(listener);
+    try {
+      h.send('setoption name Skill Level value 20');
+      h.send('setoption name MultiPV value 2');
+      h.send('position fen ' + fen);
+      const wait = h.wait(line => line.startsWith('bestmove'), movetime + 9000);
+      h.send('go depth ' + depth + ' movetime ' + movetime);
+      const bestLine = await wait;
+      const bestUci = bestLine.split(/\s+/)[1];
+      const conv = l => !l ? null : {
+        depth: l.depth, pv: l.pv,
+        cpWhite: l.cp == null ? null : (turn === 'w' ? l.cp : -l.cp),
+        mateWhite: l.mate == null ? null : (turn === 'w' ? l.mate : -l.mate)
+      };
+      const first = conv(lines[1]), second = conv(lines[2]);
+      if (!first || (first.cpWhite == null && first.mateWhite == null)) return null;
+      return { source: h.label, depth: first.depth || depth,
+        cpWhite: first.cpWhite, mateWhite: first.mateWhite,
+        bestUci: (bestUci && bestUci !== '(none)') ? bestUci : (first.pv && first.pv[0]),
+        pvUci: first.pv || [], secondCpWhite: second ? second.cpWhite : null,
+        secondMateWhite: second ? second.mateWhite : null };
+    } catch (e) {
+      return null;
+    } finally {
+      h.listeners = h.listeners.filter(f => f !== listener);
+    }
+  });
+  return h;
 }
-
 function tryStockfishEngine(engine) {
   return new Promise(resolve => {
     let worker = null, settled = false;
@@ -1123,17 +1497,8 @@ function initStockfish() {
     for (const engine of SF_ENGINES) {
       const worker = await tryStockfishEngine(engine);
       if (worker) {
-        sfWorker = worker; sfLabel = engine.label; sfState = 'ready';
-        sfWorker.onmessage = e => {
-          const line = String(e.data || '');
-          for (const fn of sfListeners.slice()) { try { fn(line); } catch (err) {} }
-          sfWaiters = sfWaiters.filter(w => {
-            if (w.match(line)) { clearTimeout(w.timer); w.resolve(line); return false; }
-            return true;
-          });
-        };
-        sfWorker.onerror = () => { sfState = 'failed'; updateEngineLabel(); };
-        sfSend('setoption name Hash value 64');
+        sfLabel = engine.label; sfState = 'ready';
+        sfHandle = makeSfHandle(worker, engine.label, 64);
         updateEngineLabel();
         return true;
       }
@@ -1157,13 +1522,13 @@ async function stockfishMove(level) {
   if (!ok) return null;
   const cfg = LEVELS[level];
   const fen = chess.fen();
-  return sfEnqueue(async () => {
+  return sfHandle.enqueue(async () => {
     try {
-      sfSend('setoption name MultiPV value 1');
-      sfSend('setoption name Skill Level value ' + cfg.skill);
-      sfSend('position fen ' + fen);
-      const wait = sfWait(line => line.startsWith('bestmove'), cfg.movetime + 8000);
-      sfSend('go depth ' + cfg.depth + ' movetime ' + cfg.movetime);
+      sfHandle.send('setoption name MultiPV value 1');
+      sfHandle.send('setoption name Skill Level value ' + cfg.skill);
+      sfHandle.send('position fen ' + fen);
+      const wait = sfHandle.wait(line => line.startsWith('bestmove'), cfg.movetime + 8000);
+      sfHandle.send('go depth ' + cfg.depth + ' movetime ' + cfg.movetime);
       const line = await wait;
       const uci = line.split(/\s+/)[1];
       if (!uci || uci === '(none)') return null;
@@ -1175,51 +1540,91 @@ async function stockfishMove(level) {
   });
 }
 
-/* Analyse one FEN with Stockfish (MultiPV 2, so we know how much better the
-   best move is than the runner-up). Returns null if Stockfish is unavailable.
-   Scores are converted to White's perspective. */
-async function stockfishAnalyse(fen, depth = 13, movetime = 450) {
-  const ok = await initStockfish();
-  if (!ok) return null;
-  return sfEnqueue(async () => {
-    const turn = fen.split(' ')[1] || 'w';
-    const lines = {}; // multipv index -> {depth, cp, mate, pv[]}
-    const listener = line => {
-      if (!line.startsWith('info ') || !line.includes(' pv ')) return;
-      const get = key => { const m = line.match(new RegExp('\\b' + key + ' (-?\\d+)')); return m ? parseInt(m[1], 10) : null; };
-      const mpv = get('multipv') || 1;
-      const pv = line.split(' pv ')[1].trim().split(/\s+/);
-      lines[mpv] = { depth: get('depth') || 0, cp: get('score cp'), mate: get('score mate'), pv };
-    };
-    sfListeners.push(listener);
-    try {
-      sfSend('setoption name Skill Level value 20');
-      sfSend('setoption name MultiPV value 2');
-      sfSend('position fen ' + fen);
-      const wait = sfWait(line => line.startsWith('bestmove'), movetime + 9000);
-      sfSend('go depth ' + depth + ' movetime ' + movetime);
-      const bestLine = await wait;
-      const bestUci = bestLine.split(/\s+/)[1];
-      const conv = l => !l ? null : {
-        depth: l.depth, pv: l.pv,
-        cpWhite: l.cp == null ? null : (turn === 'w' ? l.cp : -l.cp),
-        mateWhite: l.mate == null ? null : (turn === 'w' ? l.mate : -l.mate)
-      };
-      const first = conv(lines[1]), second = conv(lines[2]);
-      if (!first || (first.cpWhite == null && first.mateWhite == null)) return null;
-      return { source: sfLabel, depth: first.depth || depth,
-        cpWhite: first.cpWhite, mateWhite: first.mateWhite,
-        bestUci: (bestUci && bestUci !== '(none)') ? bestUci : (first.pv && first.pv[0]),
-        pvUci: first.pv || [], secondCpWhite: second ? second.cpWhite : null,
-        secondMateWhite: second ? second.mateWhite : null };
-    } catch (e) {
-      return null;
-    } finally {
-      sfListeners = sfListeners.filter(f => f !== listener);
-    }
-  });
+/* Analyse one FEN with Stockfish (MultiPV 2). Scores -> White perspective.
+   Game Review parallelises this across a small pool of extra Stockfish
+   workers (up to 4, 16 MB hash each; the 1.85 MB wasm is browser-cached
+   after the main engine loads). Single-threaded workers need no
+   COOP/COEP headers, so this works on GitHub Pages. If pool workers fail
+   to start, review falls back to the main worker, then the built-in. */
+async function ensureAnalysisPool() {
+  if (analysisPool) return analysisPool;
+  if (analysisPoolPromise) return analysisPoolPromise;
+  analysisPoolPromise = (async () => {
+    const ok = await initStockfish();
+    if (!ok || !sfHandle) { analysisPool = []; return analysisPool; }
+    const engine = SF_ENGINES.find(e => e.label === sfLabel) || SF_ENGINES[0];
+    const cores = navigator.hardwareConcurrency || 4;
+    const wanted = sfLabel.startsWith('Stockfish 19')
+      ? Math.min(4, Math.max(1, cores)) : Math.min(2, Math.max(1, cores));
+    if (wanted <= 1) { analysisPool = [sfHandle]; return analysisPool; }
+    const workers = await Promise.all(
+      Array.from({ length: wanted }, () => tryStockfishEngine(engine)));
+    const handles = workers.filter(Boolean).map(w => makeSfHandle(w, engine.label, 16));
+    analysisPool = handles.length ? handles : [sfHandle];
+    return analysisPool;
+  })();
+  try { return await analysisPoolPromise; }
+  finally { analysisPoolPromise = null; }
 }
-
+function stopAnalysisWorkers() {
+  if (analysisPool) for (const h of analysisPool) if (h !== sfHandle) h.stop();
+  if (sfHandle) sfHandle.stop();
+}
+/*PURE-POOL-START*/
+/* Distribute items over workerCount lanes; results reassembled in order.
+   taskFn(item, laneIndex) -> Promise. onDone(completed,total,item) optional.
+   Stops assigning new work when isCancelled() is true; in-flight tasks
+   settle (callers send UCI 'stop' to cut them short). */
+async function runWorkerPool(items, workerCount, taskFn, onDone, isCancelled) {
+  const results = new Array(items.length);
+  let next = 0, completed = 0;
+  const lanes = Math.max(1, Math.min(workerCount || 1, items.length || 1));
+  async function lane(laneIndex) {
+    while (next < items.length) {
+      if (isCancelled && isCancelled()) return;
+      const i = next++;
+      results[i] = await taskFn(items[i], laneIndex);
+      completed++;
+      if (onDone) onDone(completed, items.length, items[i]);
+    }
+  }
+  await Promise.all(Array.from({ length: lanes }, (_, i) => lane(i)));
+  return results;
+}
+/*PURE-POOL-END*/
+function terminalResult(fen, source) {
+  try {
+    const c = new Chess(fen);
+    if (c.isCheckmate()) return { source, depth: 0, cpWhite: null,
+      mateWhite: c.turn() === 'w' ? -1 : 1, bestUci: null, pvUci: [],
+      secondCpWhite: null, secondMateWhite: null };
+    if (c.isStalemate() || c.isInsufficientMaterial()) return { source, depth: 0,
+      cpWhite: 0, mateWhite: null, bestUci: null, pvUci: [],
+      secondCpWhite: null, secondMateWhite: null };
+  } catch (e) {}
+  return null;
+}
+function cachedAnalysis(fen, depth, label) {
+  const r = analysisCache.get(fen + '|' + label);
+  return r && (r.depth >= depth || r.depth === 0) ? r : null;
+}
+async function analyseFenWith(handle, fen, depth, movetime, forceDeep) {
+  const label = handle ? handle.label : 'built-in Muse engine';
+  if (!forceDeep) {
+    const hit = cachedAnalysis(fen, depth, label);
+    if (hit) return hit;
+  }
+  let r = terminalResult(fen, label);
+  if (!r && handle) r = await handle.analyse(fen, depth, movetime);
+  if (!r) {
+    r = builtInAnalyse(fen);
+    await new Promise(res => setTimeout(res, 0)); // yield: built-in runs on main thread
+  }
+  const prev = analysisCache.get(fen + '|' + r.source);
+  if (!prev || (r.depth || 0) >= (prev.depth || 0))
+    analysisCache.set(fen + '|' + r.source, r);
+  return r;
+}
 /* Fallback analysis with the built-in engine (depth-3 alpha-beta). */
 function builtInAnalyse(fen) {
   const c = new Chess(fen);
@@ -1246,14 +1651,9 @@ function builtInAnalyse(fen) {
 }
 
 async function analyseFen(fen, depth, movetime, forceDeep) {
-  const key = fen + '|' + sfLabel + '|' + depth;
-  if (!forceDeep && analysisCache.has(key)) return analysisCache.get(key);
-  let r = await stockfishAnalyse(fen, depth, movetime);
-  if (!r) r = builtInAnalyse(fen);
-  analysisCache.set(key, r);
-  return r;
+  const ok = await initStockfish();
+  return analyseFenWith(ok ? sfHandle : null, fen, depth, movetime, forceDeep);
 }
-
 function updateEngineLabel() {
   const pill = $('enginePill'), note = $('engineNote');
   if (sfState === 'ready') {
@@ -1269,6 +1669,18 @@ function updateEngineLabel() {
 
 function scheduleEngine() {
   if (engineThinking || gameOver) return;
+  // Engine is the player to move and may claim threefold/fifty-move.
+  // It claims unless it is clearly winning (then it plays on, as a human
+  // would); the human can still claim on their own turn if it recurs.
+  const ent = claimEntitlement();
+  if (ent && ent.entitled !== humanColour) {
+    const engineEval = (humanColour === 'w' ? -1 : 1) * evaluate();
+    if (engineEval <= 120) {
+      endGame(drawEndText(ent.claimable + ' (claimed by engine)'), false,
+        { code: '1/2-1/2', reason: ent.claimable + ' (claimed by engine)' });
+      return;
+    }
+  }
   engineThinking = true; render();
   const fenAtStart = chess.fen();
   const level = parseInt($('levelSel').value, 10);
@@ -1301,7 +1713,7 @@ function makeRoomCode() {
   return Array.from(buf, b => alphabet[b % alphabet.length]).join('');
 }
 function shareUrl(code) {
-  return location.origin + location.pathname + '?room=' + code + '&v=4'; // v busts stale cached copies so host/guest run the same version
+  return location.origin + location.pathname + '?room=' + code + '&v=5'; // v busts stale cached copies so host/guest run the same version
 }
 function setConn(text, cls) {
   const el = $('connStatus'); el.textContent = text; el.className = 'conn ' + cls;
@@ -1361,7 +1773,7 @@ function sendState(kind) {
     timeControl, increment,
     moves: moveHistory.map(m => ({ from: m.from, to: m.to, promotion: m.promotion || undefined })),
     clocks: { ...clocks }, clockRunning, turn: chess.turn(), sentAt: Date.now(),
-    gameOver, resultText
+    gameOver, resultText, resultCode, resultReason
   });
 }
 function requestSync() { netSend({ type: 'sync-request' }); }
@@ -1384,7 +1796,8 @@ function applyState(msg) {
   if (msg.clocks) clocks = { ...msg.clocks };
   clockRunning = (msg.clockRunning != null ? !!msg.clockRunning : moveHistory.length > 0) && !msg.gameOver && timeControl > 0;
   lastTick = Date.now();
-  if (msg.gameOver && msg.resultText) { gameOver = true; resultText = msg.resultText; }
+  if (msg.gameOver && msg.resultText) { gameOver = true; resultText = msg.resultText;
+    resultCode = msg.resultCode || ''; resultReason = msg.resultReason || ''; }
   else checkGameEnd();
   render();
 }
@@ -1432,29 +1845,56 @@ function handleNet(msg) {
       if (net.isHost) {
         if (clocks[msg.colour] <= 600) {
           clocks[msg.colour] = 0;
-          endGame('Time out — ' + playerNames()[msg.colour === 'w' ? 'b' : 'w'] + ' wins on time!', true);
+          const res = timeoutResult(boardPieces(), msg.colour);
+          if (!res.winner) endGame('Draw — time out vs insufficient mating material', true,
+            { code: res.code, reason: res.reason });
+          else endGame('Time out — ' + playerNames()[res.winner] + ' wins on time!', true,
+            { code: res.code, reason: 'timeout' });
         } else {
           netSend({ type: 'clock', clocks: { ...clocks } });
         }
       }
       break;
+    case 'draw-claim': {
+      // Host validates a guest's threefold/fifty-move claim against the
+      // authoritative position/history; both screens then end identically.
+      if (net.isHost && !gameOver) {
+        const ent = claimEntitlement();
+        const valid = ent && ent.entitled === msg.colour && ent.claimable === msg.reason &&
+          (!msg.fen || msg.fen === chess.fen());
+        if (valid) {
+          endGame(drawEndText(msg.reason + ' (claimed)'), true,
+            { code: '1/2-1/2', reason: msg.reason + ' (claimed)' });
+        } else {
+          netSend({ type: 'draw-claim-rejected' });
+          sendState('state');
+        }
+      }
+      break;
+    }
+    case 'draw-claim-rejected':
+      panelCache.claim = '';
+      chatLine('Draw claim was not valid in this position.', 'sys');
+      render();
+      break;
     case 'resign': {
       const loser = (msg.colour === 'w' || msg.colour === 'b') ? msg.colour : (humanColour === 'w' ? 'b' : 'w');
       const names = playerNames();
-      endGame(names[loser] + ' resigned — ' + names[loser === 'w' ? 'b' : 'w'] + ' wins.', false);
+      endGame(names[loser] + ' resigned — ' + names[loser === 'w' ? 'b' : 'w'] + ' wins.', false,
+        { code: loser === 'w' ? '0-1' : '1-0', reason: 'resignation' });
       break;
     }
     case 'draw-offer':
       if (confirm(oppDisplayName() + ' offers a draw. Accept?')) {
         netSend({ type: 'draw-accept' });
-        endGame('Draw — agreed', false);
+        endGame('Draw — agreed', false, { code: '1/2-1/2', reason: 'draw agreed' });
       } else {
         netSend({ type: 'draw-decline' });
         chatLine('You declined the draw.', 'sys');
       }
       break;
     case 'draw-accept':
-      endGame('Draw — agreed', false);
+      endGame('Draw — agreed', false, { code: '1/2-1/2', reason: 'draw agreed' });
       break;
     case 'draw-decline':
       chatLine(oppDisplayName() + ' declined the draw.', 'sys');
@@ -1472,7 +1912,8 @@ function handleNet(msg) {
       chatLine(oppDisplayName() + ' declined the rematch.', 'sys');
       break;
     case 'gameover':
-      if (!gameOver) endGame(msg.text || 'Game over', false);
+      if (!gameOver) endGame(msg.text || 'Game over', false,
+        { code: msg.code || '', reason: msg.reason || '' });
       break;
     case 'chat':
       if (msg.name) net.oppName = cleanPlayerName(msg.name, net.oppName || 'Opponent');
@@ -1707,6 +2148,7 @@ function snapshotGame() {
     ? [analysis.moves[0].before, ...analysis.moves.map(m => m.after)]
     : [chess.fen()];
   analysis.opening = (detectOpening(analysis.moves.map(m => m.san)) || {}).name || '';
+  analysis.resultText = resultText; analysis.resultCode = resultCode; analysis.resultReason = resultReason;
 }
 function showSide(name) {
   document.querySelectorAll('.side-tab').forEach(t => t.classList.toggle('active', t.dataset.side === name));
@@ -1766,7 +2208,7 @@ function enterAnalysisView(ply) {
 function exitAnalysis(silent) {
   pausePlayback();
   if (!analysis.active && !silent) return;
-  analysis.active = false; analysis.cancel = true;
+  analysis.active = false; analysis.cancel = true; if (analysis.reviewing) stopAnalysisWorkers();
   const btn = $('exitAnalysisBtn'); if (btn) btn.classList.add('hidden');
   if (!silent) render();
 }
@@ -1829,49 +2271,97 @@ async function startReview() {
   $('analysisSummary').classList.add('hidden');
   render();
   const total = analysis.fens.length;
-  for (let i = 0; i < total; i++) {
-    if (analysis.cancel) break;
-    $('reviewProgress').style.width = Math.round(i / total * 100) + '%';
-    $('reviewProgressText').textContent = 'Analysing position ' + (i + 1) + ' of ' + total + '…';
-    analysis.viewIndex = i; render(); updatePlaybackUI(); // board moves with the analysis
-    analysis.results[i] = await analyseFen(analysis.fens[i], 14, 500);
-    if (analysis.results[i]) $('analysisEngineNote').textContent =
-      'Free analysis by ' + analysis.results[i].source + ' in your browser — no account, no paywall. Depth ' +
-      (analysis.results[i].depth || 13) + ' per position.';
-  }
-  analysis.reviewing = false;
-  $('cancelReviewBtn').classList.add('hidden');
-  $('startReviewBtn').disabled = false;
-  $('reviewProgressWrap').classList.add('hidden');
-  if (analysis.cancel || analysis.results.length < total) {
+  const sans = analysis.moves.map(m => m.san);
+  const opening = detectOpening(sans);
+  const bookPlies = opening ? opening.plies : 0;
+  // Faster review: parallel Stockfish pool + adaptive depth. Book positions
+  // get a shallow pass (their moves classify as Book anyway), normal
+  // positions depth 12 / 260 ms, critical positions a parallel deep check.
+  // Cached deeper results (e.g. from live analysis) are reused as-is.
+  const pool = await ensureAnalysisPool();
+  const lanes = Math.max(1, pool.length);
+  const startedAt = Date.now();
+  let lastBoardPaint = 0;
+  const paintProgress = (done, label) => {
+    $('reviewProgress').style.width = Math.round(done / total * 100) + '%';
+    const elapsed = (Date.now() - startedAt) / 1000;
+    const eta = done > 0 && done < total ? Math.max(1, Math.round(elapsed / done * (total - done))) : 0;
+    $('reviewProgressText').textContent = label + ' ' + done + ' of ' + total +
+      (eta ? ' · ~' + eta + 's left' : '') +
+      (lanes > 1 ? ' · ' + lanes + ' engine workers' : '');
+  };
+  paintProgress(0, 'Analysing position');
+  const items = analysis.fens.map((fen, i) => ({ fen, i,
+    depth: i <= bookPlies ? 10 : 12,
+    movetime: i <= bookPlies ? 140 : 260 }));
+  await runWorkerPool(items, lanes, async (item, lane) => {
+    const r = await analyseFenWith(pool[lane] || null, item.fen, item.depth, item.movetime, false);
+    analysis.results[item.i] = r;
+    return r;
+  }, (done, _total, item) => {
+    paintProgress(done, 'Analysing position');
+    // Board follows the analysis, throttled so painting never slows it.
+    const now = Date.now();
+    if (now - lastBoardPaint > 180 || done === total) {
+      lastBoardPaint = now;
+      analysis.viewIndex = item.i; render(); updatePlaybackUI();
+    }
+    const r = analysis.results[item.i];
+    if (r) $('analysisEngineNote').textContent =
+      'Free analysis by ' + r.source + ' in your browser — no account, no paywall.' +
+      (lanes > 1 ? ' Running ' + lanes + ' engine workers in parallel.' : '');
+  }, () => analysis.cancel);
+  if (analysis.cancel || analysis.results.filter(Boolean).length < total) {
+    analysis.reviewing = false;
+    $('cancelReviewBtn').classList.add('hidden');
+    $('startReviewBtn').disabled = false;
+    $('reviewProgressWrap').classList.add('hidden');
     $('analysisExplain').innerHTML = 'Review cancelled. Hit <b>Review this game</b> to run it again.';
     render(); return;
   }
-  // Classify, then re-analyse critical positions deeper (blunders, misses,
-  // brilliant/great candidates) so the verdicts that matter are trustworthy.
+  // Classify, then re-analyse critical positions deeper in parallel
+  // (blunders, misses, brilliant/great candidates).
   computeClasses();
   const critical = new Set();
   analysis.classes.forEach((c, i) => {
     if (['blunder','miss','mistake','brilliant','great'].includes(c.key)) { critical.add(i); critical.add(i + 1); }
   });
   if (critical.size && !analysis.cancel) {
-    $('reviewProgressWrap').classList.remove('hidden');
-    let done = 0;
-    for (const i of [...critical].sort((a, b) => a - b)) {
-      if (analysis.cancel) break;
-      $('reviewProgressText').textContent = 'Deep-checking critical position ' + (++done) + ' of ' + critical.size + '…';
-      $('reviewProgress').style.width = Math.round(done / critical.size * 100) + '%';
-      analysis.viewIndex = i; render();
-      const deep = await analyseFen(analysis.fens[i], 17, 1000, true);
-      if (deep) analysis.results[i] = deep;
+    const critItems = [...critical].sort((a, b) => a - b)
+      .filter(i => !cachedAnalysis(analysis.fens[i], 16, pool[0] ? pool[0].label : 'built-in Muse engine'))
+      .map(i => ({ fen: analysis.fens[i], i }));
+    if (critItems.length) {
+      const deepDepth = critItems.length > 30 ? 15 : 16;
+      const deepTime = critItems.length > 30 ? 450 : 650;
+      let done = 0;
+      await runWorkerPool(critItems, lanes, async (item, lane) => {
+        const deep = await analyseFenWith(pool[lane] || null, item.fen, deepDepth, deepTime, true);
+        if (deep) analysis.results[item.i] = deep;
+        return deep;
+      }, (_done, _total, item) => {
+        done++;
+        $('reviewProgressText').textContent =
+          'Deep-checking critical position ' + done + ' of ' + critItems.length + '…';
+        $('reviewProgress').style.width = Math.round(done / critItems.length * 100) + '%';
+        const now = Date.now();
+        if (now - lastBoardPaint > 180) {
+          lastBoardPaint = now; analysis.viewIndex = item.i; render();
+        }
+      }, () => analysis.cancel);
+      computeClasses();
     }
-    $('reviewProgressWrap').classList.add('hidden');
-    computeClasses();
+  }
+  analysis.reviewing = false;
+  $('cancelReviewBtn').classList.add('hidden');
+  $('startReviewBtn').disabled = false;
+  $('reviewProgressWrap').classList.add('hidden');
+  if (analysis.cancel) {
+    $('analysisExplain').innerHTML = 'Review cancelled. Hit <b>Review this game</b> to run it again.';
+    render(); return;
   }
   renderReviewSummary();
   analysis.viewIndex = 0;
   render(); updatePlaybackUI(); updateGraphCursor();
-  // Board plays through the review automatically (unless reduced motion).
   if (analysis.moves.length && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
     startPlayback(true);
 }
@@ -1885,14 +2375,35 @@ function renderReviewSummary() {
   const aw = accuracyFor('w'), ab = accuracyFor('b');
   $('accWhite').textContent = aw == null ? '–' : aw.toFixed(1);
   $('accBlack').textContent = ab == null ? '–' : ab.toFixed(1);
-  $('accWhiteName').textContent = names.w + ' accuracy';
-  $('accBlackName').textContent = names.b + ' accuracy';
+  $('accWhiteName').textContent = names.w;
+  $('accBlackName').textContent = names.b;
+  $('compareWhiteHead').classList.toggle('better', aw != null && ab != null && aw > ab);
+  $('compareBlackHead').classList.toggle('better', aw != null && ab != null && ab > aw);
+  // Centred comparison: White count/bar | classification | Black bar/count.
+  // For good classifications more is better; for bad ones fewer is better.
+  // The winning side is highlighted, the other dimmed, bars scale to the
+  // larger count in that row so the difference reads at a glance.
   const order = ['brilliant','great','best','excellent','good','book','inaccuracy','mistake','miss','blunder'];
+  const bad = new Set(['inaccuracy','mistake','miss','blunder']);
   $('clsCounts').innerHTML = order.map(key => {
     const n = c => analysis.classes.filter((x, i) => x.key === key && analysis.moves[i].color === c).length;
-    return '<tr><td>' + n('w') + '</td><td><span class="cls cls-' + key + '">' + CLASS_INFO[key].icon +
-      '</span> ' + CLASS_INFO[key].label + '</td><td>' + n('b') + '</td></tr>';
+    const w = n('w'), b = n('b'), max = Math.max(w, b, 1);
+    const whiteBetter = w !== b && (bad.has(key) ? w < b : w > b);
+    const blackBetter = w !== b && !whiteBetter;
+    return '<div class="compare-row">' +
+      '<div class="count' + (whiteBetter ? ' winner' : blackBetter ? ' loser' : '') + '">' + w + '</div>' +
+      '<div class="compare-bar left"><i style="width:' + Math.round(w / max * 100) + '%"></i></div>' +
+      '<div class="mid"><span class="cls cls-' + key + '">' + CLASS_INFO[key].icon + '</span>' +
+        CLASS_INFO[key].label + '</div>' +
+      '<div class="compare-bar right"><i style="width:' + Math.round(b / max * 100) + '%"></i></div>' +
+      '<div class="count' + (blackBetter ? ' winner' : whiteBetter ? ' loser' : '') + '">' + b + '</div>' +
+      '</div>';
   }).join('');
+  const diffText = (aw == null || ab == null) ? ''
+    : Math.abs(aw - ab) < 0.05 ? 'Dead even on accuracy.'
+    : (aw > ab ? names.w : names.b) + ' was more accurate by ' + Math.abs(aw - ab).toFixed(1) + ' points.' +
+      (analysis.resultText ? ' Result: ' + analysis.resultText : '');
+  $('compareDiff').textContent = diffText;
   // Eval graph: White win% per position, click to jump.
   const pts = analysis.results.map(r => winPctWhite(r)); analysis.graphPts = pts;
   const W = 320, H = 92, pad = 6;
@@ -1907,8 +2418,6 @@ function renderReviewSummary() {
       '<rect data-graph-ply="' + i + '" x="' + (x(i) - 8) + '" y="0" width="16" height="' + H + '" fill="transparent"/>';
   });
   $('evalGraph').innerHTML = svg;
-  $('evalGraph').querySelectorAll('[data-graph-ply]').forEach(el =>
-    el.addEventListener('click', () => enterAnalysisView(parseInt(el.dataset.graphPly, 10))));
   $('analysisSummary').classList.remove('hidden');
   updateGraphCursor();
 }
@@ -1931,9 +2440,20 @@ function updateGraphCursor() {
 }
 function currentPgn() {
   const moves = analysis.active ? analysis.moves : moveHistory;
-  let pgn = '';
-  moves.forEach((m, i) => { pgn += (i % 2 === 0 ? (i / 2 + 1) + '. ' : '') + m.san + ' '; });
-  return (pgn.trim() || '*') + (gameOver && resultText ? '  {' + resultText + '}' : '');
+  const names = playerNames();
+  const code = (analysis.active ? analysis.resultCode : resultCode) || '*';
+  const reason = analysis.active ? analysis.resultReason : resultReason;
+  const headers = [
+    '[Event "Muse Chess"]',
+    '[Site "mohamed-chess.github.io/Mini-chess"]',
+    '[White "' + names.w.replace(/"/g, '') + '"]',
+    '[Black "' + names.b.replace(/"/g, '') + '"]',
+    '[Result "' + code + '"]'
+  ];
+  if (reason) headers.push('[Termination "' + reason.replace(/"/g, '') + '"]');
+  let body = '';
+  moves.forEach((m, i) => { body += (i % 2 === 0 ? (i / 2 + 1) + '. ' : '') + m.san + ' '; });
+  return headers.join('\n') + '\n\n' + (body.trim() ? body.trim() + ' ' : '') + code;
 }
 let analysisUiKey = '';
 function updateAnalysisUI() {
@@ -1977,14 +2497,17 @@ function displayedEvalResult() {
   if (analysis.live && analysis.liveFen === chess.fen()) return analysis.liveResult;
   return null;
 }
+let evalCache = { fen: null, cp: 0 };
 function updateEvalBar() {
   const r = displayedEvalResult();
-  const whitePct = r ? winPctWhite(r) : winPctFromCp(evaluateFor(displayChess()));
+  const dc = displayChess();
+  if (evalCache.fen !== dc.fen()) evalCache = { fen: dc.fen(), cp: evaluateFor(dc) };
+  const whitePct = r ? winPctWhite(r) : winPctFromCp(evalCache.cp);
   const fill = $('evalFill'), score = $('evalScore'), bar = $('evalBar');
   fill.style.height = whitePct + '%'; // white share; anchored to White's side below
   fill.style.bottom = orientation === 'w' ? '0' : 'auto';
   fill.style.top = orientation === 'w' ? 'auto' : '0';
-  score.textContent = r ? formatEval(r) : (evaluateFor(displayChess()) / 100).toFixed(1);
+  setTextIfChanged(score, r ? formatEval(r) : (evalCache.cp / 100).toFixed(1));
   bar.classList.toggle('black-better', whitePct < 50);
   updateAnalysisUI();
 }
@@ -1994,6 +2517,7 @@ function squareCentre(sq) {
   const y = orientation === 'w' ? 7 - rank : rank;
   return [x * 100 + 50, y * 100 + 50];
 }
+let arrowCacheKey = '';
 function drawArrow() {
   const layer = $('arrowLayer');
   let uci = null;
@@ -2006,6 +2530,9 @@ function drawArrow() {
   } else if (analysis.live && analysis.liveFen === chess.fen() && analysis.liveResult) {
     uci = analysis.liveResult.bestUci;
   }
+  const arrowKey = (uci || '') + '|' + orientation;
+  if (arrowKey === arrowCacheKey) return;
+  arrowCacheKey = arrowKey;
   if (!uci) { layer.innerHTML = ''; return; }
   const [x1, y1] = squareCentre(uci.slice(0, 2));
   const [x2, y2] = squareCentre(uci.slice(2, 4));
@@ -2030,7 +2557,7 @@ function maybeLiveAnalysis() {
   const fen = chess.fen();
   clearTimeout(liveTimer);
   liveTimer = setTimeout(async () => {
-    const r = await analyseFen(fen, 14, 700);
+    const r = await analyseFen(fen, 13, 400);
     if (!analysis.live || analysis.active || chess.fen() !== fen) return;
     analysis.liveResult = r; analysis.liveFen = fen;
     $('analysisEngineNote').textContent = 'Live analysis by ' + r.source + ' — free, in your browser.';
@@ -2107,12 +2634,24 @@ $('resignBtn').addEventListener('click', () => {
   if (mode === 'friend') {
     netSend({ type: 'resign', colour: humanColour });
     const names = playerNames();
-    endGame(names[humanColour] + ' resigned — ' + names[humanColour === 'w' ? 'b' : 'w'] + ' wins.', false);
+    endGame(names[humanColour] + ' resigned — ' + names[humanColour === 'w' ? 'b' : 'w'] + ' wins.', false,
+      { code: humanColour === 'w' ? '0-1' : '1-0', reason: 'resignation' });
   } else if (mode === 'engine') {
-    endGame('You resigned — Muse Engine wins.', false);
+    endGame('You resigned — Muse Engine wins.', false,
+      { code: humanColour === 'w' ? '0-1' : '1-0', reason: 'resignation' });
   } else {
-    endGame((chess.turn() === 'w' ? 'White' : 'Black') + ' resigned — ' + (chess.turn() === 'w' ? 'Black' : 'White') + ' wins.', false);
+    const loser = chess.turn();
+    endGame((loser === 'w' ? 'White' : 'Black') + ' resigned — ' + (loser === 'w' ? 'Black' : 'White') + ' wins.', false,
+      { code: loser === 'w' ? '0-1' : '1-0', reason: 'resignation' });
   }
+});
+$('claimDrawBtn').addEventListener('click', claimDraw);
+$('moves').addEventListener('click', e => {
+  const td = e.target.closest('td[data-ply]');
+  if (!td) return;
+  const ply = parseInt(td.dataset.ply, 10);
+  const shown = analysis.active ? analysis.moves : moveHistory;
+  if (ply < shown.length) enterAnalysisView(ply + 1);
 });
 $('drawBtn').addEventListener('click', () => {
   if (gameOver) return;
@@ -2122,10 +2661,13 @@ $('drawBtn').addEventListener('click', () => {
     chatLine('Draw offered…', 'sys');
   } else if (mode === 'engine') {
     const e = Math.abs(evaluate());
-    if (moveHistory.length >= 40 && e < 60) endGame('Draw — engine accepts', false);
+    const ent = claimEntitlement();
+    if (ent && ent.mine) { claimDraw(); return; } // a valid claim is not an offer
+    if (moveHistory.length >= 40 && e < 60)
+      endGame('Draw — engine accepts', false, { code: '1/2-1/2', reason: 'draw agreed' });
     else { $('substatus').textContent = 'Engine declines the draw. Play on!'; beep(240, .1); }
   } else {
-    if (confirm('Agree a draw?')) endGame('Draw — agreed', false);
+    if (confirm('Agree a draw?')) endGame('Draw — agreed', false, { code: '1/2-1/2', reason: 'draw agreed' });
   }
 });
 $('sideSel').addEventListener('change', () => { if (mode === 'engine') setMode('engine'); });
@@ -2159,12 +2701,16 @@ $('promoOverlay').addEventListener('click', e => {
 
 
 /* ============================== analysis controls ============================== */
+$('evalGraph').addEventListener('click', e => {
+  const el = e.target.closest('[data-graph-ply]');
+  if (el) enterAnalysisView(parseInt(el.dataset.graphPly, 10));
+});
 $('startReviewBtn').addEventListener('click', startReview);
 $('reviewBtn').addEventListener('click', () => { showSide('analysis'); startReview(); });
 $('resultReviewBtn').addEventListener('click', () => {
   $('resultOverlay').classList.remove('show'); showSide('analysis'); startReview();
 });
-$('cancelReviewBtn').addEventListener('click', () => { analysis.cancel = true; pausePlayback(); });
+$('cancelReviewBtn').addEventListener('click', () => { analysis.cancel = true; stopAnalysisWorkers(); pausePlayback(); });
 $('reviewPlayBtn').addEventListener('click', () => {
   if (analysis.playing) pausePlayback(); else startPlayback(false);
 });
@@ -2239,7 +2785,8 @@ if (roomParam) {
 
 // Exposed for debugging/tests in the console.
 window.__museChess = { get chess() { return chess; }, evaluate, builtInMove, Chess, cleanPlayerName, friendDisplayNames, net,
-  classifyMove, winPctFromCp, moveAccuracy, detectOpening, isBookMove, nextReviewIndex, squareFromRect, analysis, startReview, startPlayback, pausePlayback };
+  classifyMove, winPctFromCp, moveAccuracy, detectOpening, isBookMove, nextReviewIndex, squareFromRect, analysis, startReview, startPlayback, pausePlayback,
+  positionKeyFromFen, countRepetitions, drawClaimState, hasMatingMaterial, timeoutResult, runWorkerPool, claimDraw, currentDrawState };
 </script>
 </body>
 </html>
