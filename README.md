@@ -20,7 +20,8 @@ Built for Mohamed. Muse is his Jarvis; this is Muse's board.
 - Legal-move highlights, last-move and check highlighting, coordinates,
   captured pieces + material difference, move list in algebraic notation,
   promotion picker, undo (engine/local), resign, draw offers, sounds,
-  mobile-first responsive board with big tap targets.
+  mobile-first board that fills the screen with big tap targets, proper
+  cburnett SVG pieces (also in captured-piece rows and the promotion picker).
 
 ## How to play with a friend
 
@@ -59,8 +60,18 @@ Chess rules (legal moves, check/checkmate/stalemate/draw detection, SAN, FEN,
 promotion) come from [chess.js](https://github.com/jhlywa/chess.js) 1.4.0
 (BSD-2-Clause), loaded as an ES module from jsDelivr.
 Online play uses [PeerJS](https://peerjs.com) 1.5.5 (MIT) from jsDelivr.
-Pieces are Unicode chess glyphs — no external images to break.
-Not affiliated with Chess.com; no Chess.com branding or assets are used.
+Pieces are the **cburnett** set by Colin M.L. Burnett — the classic flat
+Staunton-style set used by Lichess and Wikipedia — embedded inline as SVG in
+`index.html` (all 12 pieces, ~8 KB total), so there are no external piece
+images to break or hotlink. The cburnett artwork is multi-licensed by its
+author (GPLv2+, BSD and GFDL); this site uses it with attribution, sourced
+from [lichess-org/lila](https://github.com/lichess-org/lila/tree/master/public/piece/cburnett)
+(`public/piece/cburnett/`). The board is sized to fill the phone screen
+(full viewport width on mobile, most of the viewport height on desktop),
+with player bars/clocks compact above and below it.
+Not affiliated with Chess.com or Lichess; no Chess.com branding or
+proprietary piece assets are used — the look is inspired by classic
+green-and-cream boards, the artwork is cburnett.
 
 ## Deploy on GitHub Pages (free)
 
