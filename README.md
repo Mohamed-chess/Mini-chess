@@ -231,8 +231,12 @@ the fallback is in use.
 
 Chess rules (legal moves, check/checkmate/stalemate/draw detection, SAN, FEN,
 promotion) come from [chess.js](https://github.com/jhlywa/chess.js) 1.4.0
-(BSD-2-Clause), loaded as an ES module from jsDelivr.
-Online play uses [PeerJS](https://peerjs.com) 1.5.5 (MIT) from jsDelivr.
+(BSD-2-Clause), **bundled inline in `index.html`** (not loaded from a CDN), so
+the board, buttons and Learn tab still work on networks that block CDNs.
+Online play uses [PeerJS](https://peerjs.com) 1.5.5 (MIT), also **bundled
+inline**; friend mode still needs PeerJS cloud signalling and WebRTC to be
+reachable on the network. Stockfish remains an optional CDN load with the
+built-in engine as fallback.
 Pieces are the **cburnett** set by Colin M.L. Burnett — the classic flat
 Staunton-style set used by Lichess and Wikipedia — embedded inline as SVG in
 `index.html` (all 12 pieces, ~8 KB total), so there are no external piece
