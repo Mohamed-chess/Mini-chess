@@ -127,7 +127,7 @@
   .grow{flex:1}
   .hint{font-size:13px;color:var(--muted);line-height:1.45}
   .roomcode{font-size:30px;font-weight:900;letter-spacing:6px;text-align:center;background:var(--cream);
-    border:1px dashed #cbbd9d;border-radius:12px;padding:10px;margin:8px 0}
+    border:1px dashed #cbbd9d;border-radius:12px;padding:10px;margin:8px 0;cursor:pointer;user-select:all}
   #shareLink{width:100%;font-size:13px;text-transform:none;letter-spacing:0;font-weight:500;text-align:left}
   .conn{font-size:13px;font-weight:700}
   .conn.ok{color:#2e7d32}.conn.wait{color:#b26a00}.conn.bad{color:#b3261e}
@@ -376,12 +376,14 @@
         <button class="btn gold grow" id="createRoomBtn">Create game</button>
       </div>
       <div id="roomInfo" class="hidden">
-        <div class="hint" style="text-align:center">Share this code or link with your friend:</div>
-        <div class="roomcode" id="roomCodeOut">------</div>
+        <div class="hint" style="text-align:center">Send your friend the link, or share the code (tap code to copy it):</div>
+        <div class="roomcode" id="roomCodeOut" title="Tap to copy room code" role="button" tabindex="0">------</div>
         <div class="row">
-          <input type="text" id="shareLink" readonly>
+          <input type="text" id="shareLink" readonly aria-label="Share link">
           <button class="btn ghost" id="copyLinkBtn">Copy link</button>
+          <button class="btn ghost hidden" id="shareLinkBtn">Share</button>
         </div>
+        <div class="hint" id="copyFeedback" style="text-align:center;min-height:18px" aria-live="polite"></div>
       </div>
       <div class="row" style="margin-top:14px">
         <input type="text" id="joinCodeInput" maxlength="6" placeholder="CODE" aria-label="Room code">
@@ -2031,7 +2033,7 @@ function makeRoomCode() {
   return Array.from(buf, b => alphabet[b % alphabet.length]).join('');
 }
 function shareUrl(code) {
-  return location.origin + location.pathname + '?room=' + code + '&v=5'; // v busts stale cached copies so host/guest run the same version
+  return location.origin + location.pathname + '?room=' + code + '&v=6'; // v busts stale cached copies so host/guest run the same version
 }
 function setConn(text, cls) {
   const el = $('connStatus'); el.textContent = text; el.className = 'conn ' + cls;
@@ -2992,13 +2994,46 @@ $('sideSel').addEventListener('change', () => { if (mode === 'engine') setMode('
 $('createRoomBtn').addEventListener('click', () => createRoom());
 $('joinRoomBtn').addEventListener('click', () => joinRoom($('joinCodeInput').value));
 $('joinCodeInput').addEventListener('keydown', e => { if (e.key === 'Enter') joinRoom($('joinCodeInput').value); });
+async function copyText(text, inputEl) {
+  try { await navigator.clipboard.writeText(text); return true; }
+  catch (e) {
+    if (inputEl) { inputEl.focus(); inputEl.select(); }
+    try { return document.execCommand('copy'); } catch (err) { return false; }
+  }
+}
+function copyFeedback(msg) {
+  const el = $('copyFeedback'); if (!el) return;
+  el.textContent = msg;
+  clearTimeout(copyFeedback._t);
+  copyFeedback._t = setTimeout(() => { el.textContent = ''; }, 2000);
+}
+// Copy link ONLY copies the full URL. It must not open the share sheet:
+// many share targets keep the text field and drop the url field, which
+// left friends with just the room code and no link.
 $('copyLinkBtn').addEventListener('click', async () => {
   const link = $('shareLink').value;
-  try { await navigator.clipboard.writeText(link); $('copyLinkBtn').textContent = 'Copied!'; }
-  catch (e) { $('shareLink').select(); document.execCommand('copy'); $('copyLinkBtn').textContent = 'Copied!'; }
-  setTimeout(() => $('copyLinkBtn').textContent = 'Copy link', 1600);
-  if (navigator.share) { try { await navigator.share({ title: 'Muse Chess', text: 'Play chess with me — room ' + net.roomCode, url: link }); } catch (e) {} }
+  const ok = await copyText(link, $('shareLink'));
+  $('copyLinkBtn').textContent = ok ? 'Link copied!' : 'Copy link';
+  copyFeedback(ok ? 'Link copied — paste it to your friend.' : 'Select the link and copy it manually.');
+  setTimeout(() => $('copyLinkBtn').textContent = 'Copy link', 2000);
 });
+// Separate Share button: the full URL lives inside the text itself, so no
+// share target can drop it.
+if (navigator.share) $('shareLinkBtn').classList.remove('hidden');
+$('shareLinkBtn').addEventListener('click', async () => {
+  const link = $('shareLink').value;
+  if (!link) return;
+  try { await navigator.share({ title: 'Muse Chess', text: 'Play chess with me: ' + link, url: link }); }
+  catch (e) { /* user cancelled the share sheet */ }
+});
+$('shareLink').addEventListener('click', () => $('shareLink').select());
+async function copyRoomCode() {
+  if (!net.roomCode) return;
+  const ok = await copyText(net.roomCode, null);
+  copyFeedback(ok ? 'Code copied!' : 'Room code: ' + net.roomCode);
+}
+$('roomCodeOut').addEventListener('click', copyRoomCode);
+$('roomCodeOut').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); copyRoomCode(); } });
 $('reconnectBtn').addEventListener('click', () => {
   if (!net.roomCode) return;
   if (net.isHost) createRoom(net.roomCode);
