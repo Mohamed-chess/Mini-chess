@@ -23,6 +23,29 @@ Built for Mohamed. Muse is his Jarvis; this is Muse's board.
 - **Play vs Engine** — five levels from Beginner (~600) to Master (2200+),
   play as White, Black or Random.
 - **Local 2-player** — same device, pass and play, with a Flip button.
+- **Friend Bots** — Sayed, Pratik, Mohamed and Gurbir, built from every
+  public Chess.com game on both their accounts pooled: opening book from
+  actual move frequencies, style biases (capture/check hunger, early queen,
+  castling tendency), human think-times sampled from their real game clocks,
+  and move quality sampled at rating-calibrated rates (best/good/inaccuracy/
+  mistake/blunder bands vs Stockfish MultiPV) so they play like their set
+  Muse rating — Mohamed 650, Pratik 700, Sayed 630, Gurbir 550, ratings set
+  by Mohamed. See `bots-analysis.md`.
+- **Custom games** — board editor with piece palette (place/remove/erase),
+  fun presets (5 Queens vs normal, Queen army, Knight army, Pawns only,
+  Kings only), side to move, castling rights, en passant, FEN import/export
+  and share links (`?fen=...`). Play the position vs Engine, a Friend Bot,
+  Local 2P, or a Friend online (host sends the start FEN, guest loads it).
+  Silly material is allowed; structural illegality (missing/extra kings,
+  pawns on rank 1/8, adjacent kings, side-not-to-move in check, impossible
+  castling/en-passant) is blocked with friendly errors.
+- **Puzzles** — 93 tactics puzzles sampled from the Lichess puzzle database
+  (CC0), popularity-filtered across rating bands (697–2055) and themes
+  (mate in 2/3, fork, pin, skewer, discovered attack, deflection, trapped
+  piece, hanging piece, endgame, sacrifice). Every solution verified legal
+  with chess.js; mate puzzles verified to end in checkmate. Theme/difficulty
+  filters, hint, show solution, wrong-move feedback, and a localStorage
+  puzzle rating (Elo vs puzzle rating) with streak.
 - **Clocks** — none, 1, 3, 5 or 10 minutes, plus optional increment
   (0/1/2/5 seconds). In friend games the host's clock is the referee and
   re-syncs the guest every few seconds (and after every move), so both
