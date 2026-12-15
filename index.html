@@ -350,10 +350,6 @@
 
     <div id="panel-friend" class="hidden">
       <div class="row">
-        <label for="nameInput">Your name</label>
-        <input type="text" id="nameInput" class="plain" maxlength="24" value="" placeholder="Enter your name" autocomplete="name">
-      </div>
-      <div class="row">
         <label for="hostColourSel">You play</label>
         <select id="hostColourSel">
           <option value="w" selected>White (host)</option>
@@ -1050,21 +1046,11 @@ function capturedInfo() {
 }
 
 /*PURE-NAMES-START*/
-/* Player-name rules, shared by host and guest so both screens agree:
-   - a blank name is never invented as somebody else's name: the host is
-     "Player 1" and the joining player is "Guest" until they type a name;
-   - an opponent whose name has not arrived yet is "Opponent";
-   - if both players genuinely use the same name, the opponent is suffixed
-     "(opponent)" so the two player bars are never identical. */
-function cleanPlayerName(name, fallback) {
-  const n = String(name == null ? '' : name).trim().replace(/\s+/g, ' ').slice(0, 24);
-  return n || fallback;
-}
-function friendDisplayNames(myRaw, oppRaw, isHost) {
-  const me = cleanPlayerName(myRaw, isHost ? 'Player 1' : 'Guest');
-  let opp = cleanPlayerName(oppRaw, 'Opponent');
-  if (opp.toLowerCase() === me.toLowerCase()) opp = opp + ' (opponent)';
-  return { me, opp };
+/* Friend mode uses generic role labels only — no personal names are asked
+   for, sent, or stored. The player who creates the room is "Host", the
+   player who joins is "Guest", on both screens. */
+function friendDisplayNames(isHost) {
+  return isHost ? { me: 'Host', opp: 'Guest' } : { me: 'Guest', opp: 'Host' };
 }
 /*PURE-NAMES-END*/
 
@@ -1076,7 +1062,7 @@ function playerNames() {
       : { b: 'You', w: 'Muse Engine', bSub: '', wSub: lvl };
   }
   if (mode === 'friend') {
-    const { me, opp } = friendDisplayNames($('nameInput').value, net.oppName, net.isHost);
+    const { me, opp } = friendDisplayNames(net.isHost);
     return humanColour === 'w' ? { w: me, b: opp, wSub:'', bSub:'' } : { b: me, w: opp, bSub:'', wSub:'' };
   }
   return { w: 'White', b: 'Black', wSub: '', bSub: '' };
@@ -2029,8 +2015,8 @@ function scheduleEngine() {
 const ROOM_PREFIX = 'muse-chess-';
 const METERED_KEY = 'pk_live_c75725067bf06fa5337ed02ea3882e2141eac6c6';
 const net = {
-  ws: null, connected: false, isHost: false,
-  roomCode: null, oppName: null, hostColour: 'w', drawOfferedByMe: false,
+  ws: null, connected: false, isHost: true,
+  roomCode: null, hostColour: 'w', drawOfferedByMe: false,
   handshakeDone: false, stateApplied: false,
   myPeerId: null, oppPeerId: null, subscribed: false,
   wantConnection: false, reconnectAttempts: 0, reconnectTimer: null,
@@ -2043,7 +2029,7 @@ function makeRoomCode() {
   return Array.from(buf, b => alphabet[b % alphabet.length]).join('');
 }
 function shareUrl(code) {
-  return location.origin + location.pathname + '?room=' + code + '&v=7'; // v busts stale cached copies so host/guest run the same version
+  return location.origin + location.pathname + '?room=' + code + '&v=8'; // v busts stale cached copies so host/guest run the same version
 }
 function setConn(text, cls) {
   const el = $('connStatus'); el.textContent = text; el.className = 'conn ' + cls;
@@ -2063,7 +2049,7 @@ function netSend(obj) {
            requestId: 'm' + (++net.requestSeq) });
 }
 function sendHello() {
-  netSend({ type: 'hello', name: myName(), role: net.isHost ? 'host' : 'guest' });
+  netSend({ type: 'hello', role: net.isHost ? 'host' : 'guest' });
 }
 function chatLine(text, cls) {
   const log = $('chatLog');
@@ -2072,8 +2058,8 @@ function chatLine(text, cls) {
   d.textContent = text;
   log.appendChild(d); log.scrollTop = log.scrollHeight;
 }
-function myName() { return friendDisplayNames($('nameInput').value, net.oppName, net.isHost).me; }
-function oppDisplayName() { return friendDisplayNames($('nameInput').value, net.oppName, net.isHost).opp; }
+function myName() { return friendDisplayNames(net.isHost).me; }
+function oppDisplayName() { return friendDisplayNames(net.isHost).opp; }
 
 function destroyPeer() {
   // Tear the relay connection down completely (leaving friend mode, or
@@ -2089,7 +2075,7 @@ function destroyPeer() {
   }
   net.connected = false; net.subscribed = false;
   net.myPeerId = null; net.oppPeerId = null;
-  net.oppName = null; net.handshakeDone = false; net.stateApplied = false;
+  net.handshakeDone = false; net.stateApplied = false;
 }
 
 function onOpponentGone() {
@@ -2253,7 +2239,7 @@ function connectRelay() {
 function sendState(kind) {
   netSend({
     type: kind, // 'start' | 'state'
-    hostName: myName(), hostColour: net.hostColour,
+    hostColour: net.hostColour,
     timeControl, increment,
     moves: moveHistory.map(m => ({ from: m.from, to: m.to, promotion: m.promotion || undefined })),
     clocks: { ...clocks }, clockRunning, turn: chess.turn(), sentAt: Date.now(),
@@ -2264,7 +2250,6 @@ function requestSync() { netSend({ type: 'sync-request' }); }
 
 function applyState(msg) {
   // Guest adopts host's setup + position (also used on reconnect).
-  net.oppName = cleanPlayerName(msg.hostName, 'Opponent');
   humanColour = msg.hostColour === 'w' ? 'b' : 'w';
   // Own pieces at the bottom on first sync and on every (re)start/rematch.
   // A mid-game re-sync keeps a manual Flip the player chose.
@@ -2290,7 +2275,6 @@ function handleNet(msg) {
   switch (msg.type) {
     case 'hello': {
       const firstHello = !net.handshakeDone;
-      net.oppName = cleanPlayerName(msg.name, 'Opponent');
       net.handshakeDone = true;
       if (net.isHost) {
         // Guest is here: send the authoritative state exactly once per
@@ -2306,11 +2290,6 @@ function handleNet(msg) {
       render();
       break;
     }
-    case 'name-update':
-      // Name typed/changed after connecting: update labels only, never reset the game.
-      net.oppName = cleanPlayerName(msg.name, 'Opponent');
-      render();
-      break;
     case 'start':
     case 'state':
       if (!net.isHost) { applyState(msg); onConnected(); }
@@ -2405,7 +2384,6 @@ function handleNet(msg) {
         { code: msg.code || '', reason: msg.reason || '' });
       break;
     case 'chat':
-      if (msg.name) net.oppName = cleanPlayerName(msg.name, net.oppName || 'Opponent');
       chatLine(oppDisplayName() + ': ' + String(msg.text || '').slice(0, 300));
       renderPanels();
       break;
@@ -2430,9 +2408,8 @@ function startRematch() {
 
 function createRoom(codeOverride) {
   const reconnecting = !!codeOverride && (moveHistory.length > 0 || gameOver);
-  const keptOppName = reconnecting ? net.oppName : null;
   destroyPeer();
-  net.isHost = true; net.oppName = keptOppName;
+  net.isHost = true;
   net.roomCode = codeOverride || makeRoomCode();
   if (!reconnecting) {
     const choice = $('hostColourSel').value;
@@ -2452,9 +2429,8 @@ function createRoom(codeOverride) {
 function joinRoom(code, isReconnect) {
   code = (code || '').trim().toUpperCase();
   if (code.length !== 6) { setConn('Enter the 6-character room code.', 'bad'); return; }
-  const keptOppName = isReconnect ? net.oppName : null;
   destroyPeer();
-  net.isHost = false; net.roomCode = code; net.oppName = keptOppName;
+  net.isHost = false; net.roomCode = code;
   if (!isReconnect) {
     humanColour = 'w'; orientation = 'w'; // provisional until host state arrives
     resetGame(true); // clear any previous game so guest/host start from the same screen
@@ -3050,8 +3026,8 @@ function setMode(newMode) {
   }
   if (mode === 'local') orientation = 'w';
   if (mode === 'friend' && !net.connected) {
-    // No stale colour/name from engine mode or a previous friend game.
-    humanColour = 'w'; orientation = 'w'; net.oppName = null;
+    // No stale colour/role from engine mode or a previous friend game.
+    humanColour = 'w'; orientation = 'w'; net.isHost = true;
   }
   resetGame(true);
 }
@@ -3190,7 +3166,7 @@ function sendChat() {
   if (!text) return;
   $('chatInput').value = '';
   chatLine(myName() + ': ' + text);
-  netSend({ type: 'chat', text, name: myName() });
+  netSend({ type: 'chat', text });
 }
 $('chatSendBtn').addEventListener('click', sendChat);
 $('chatInput').addEventListener('keydown', e => { if (e.key === 'Enter') sendChat(); });
@@ -3333,26 +3309,21 @@ try {
   if (saved.level) $('levelSel').value = saved.level;
   if (saved.time) $('timeSel').value = saved.time;
   if (saved.inc) $('incSel').value = saved.inc;
-  // Migration: older versions pre-filled every visitor's name field with the
-  // site owner's name and auto-saved it, so both players showed that name.
-  // A pre-v2 saved name equal to that old default is treated as "not set"
-  // (type your name once and it is remembered properly from then on).
-  if (saved.name && !(saved.nameVersion !== 2 && saved.name.trim().toLowerCase() === 'mohamed'))
-    $('nameInput').value = saved.name;
+  // Friend mode no longer uses personal names: delete any name saved by an
+  // older version so it can never reappear, and rewrite settings without it.
+  if ('name' in saved || 'nameVersion' in saved) {
+    delete saved.name; delete saved.nameVersion;
+    localStorage.setItem('muse-chess-settings', JSON.stringify(saved));
+  }
 } catch (e) {}
 function saveSettings() {
   try { localStorage.setItem('muse-chess-settings', JSON.stringify({
     level: $('levelSel').value, time: $('timeSel').value,
-    inc: $('incSel').value, name: $('nameInput').value, nameVersion: 2 })); } catch (e) {}
+    inc: $('incSel').value })); } catch (e) {}
 }
-for (const id of ['levelSel', 'timeSel', 'incSel', 'nameInput']) {
+for (const id of ['levelSel', 'timeSel', 'incSel']) {
   $(id).addEventListener('change', saveSettings);
 }
-$('nameInput').addEventListener('input', () => {
-  saveSettings();
-  renderPanels(); // my player bar updates as I type
-  if (mode === 'friend' && net.connected) netSend({ type: 'name-update', name: myName() });
-});
 
 resetGame(true);
 initStockfish(); // warm up in background; label updates when known
@@ -3366,7 +3337,7 @@ if (roomParam) {
 }
 
 // Exposed for debugging/tests in the console.
-window.__museChess = { get chess() { return chess; }, evaluate, builtInMove, Chess, cleanPlayerName, friendDisplayNames, net,
+window.__museChess = { get chess() { return chess; }, evaluate, builtInMove, Chess, friendDisplayNames, net,
   classifyMove, winPctFromCp, moveAccuracy, detectOpening, isBookMove, nextReviewIndex, squareFromRect, analysis, startReview, startPlayback, pausePlayback,
   positionKeyFromFen, countRepetitions, drawClaimState, hasMatingMaterial, timeoutResult, runWorkerPool, claimDraw, currentDrawState, loadLessonPosition };
 </script>

@@ -14,13 +14,12 @@ Built for Mohamed. Muse is his Jarvis; this is Muse's board.
 - **Play a Friend online** — create a game, get a 6-character room code and a
   shareable link (`?room=CODE`). Your friend opens the link (auto-joins) or
   enters the code. Moves, chat, resign, draw offers and rematches (colours
-  swap) sync in real time, browser-to-browser over WebRTC. Both players see
-  the same interface/theme; each sees their own pieces at the bottom. Type
-  your name in **Your name** (remembered on your device; blank shows as
-  Player 1 for the host / Guest for the joiner) — names are exchanged on
-  connect and shown in the player bars, chat, waiting messages and results,
-  and editing your name mid-game updates your friend's screen without
-  resetting the game.
+  swap) sync in real time through a free realtime relay (Metered) over a
+  secure WebSocket, so it works on school Wi-Fi and mobile data. Both
+  players see the same interface/theme; each sees their own pieces at the
+  bottom. No names are asked for or stored — the room creator shows as
+  **Host** and the joiner as **Guest** in the player bars, chat, waiting
+  messages and results.
 - **Play vs Engine** — five levels from Beginner (~600) to Master (2200+),
   play as White, Black or Random.
 - **Local 2-player** — same device, pass and play, with a Flip button.
@@ -188,7 +187,7 @@ clock itself to distinguish claimable from automatic draws.
 
 ## How to play with a friend
 
-1. Open the site, tap **Play a Friend** and type **Your name**.
+1. Open the site and tap **Play a Friend**. No name needed — you will show as **Host**, your friend as **Guest**.
 2. Pick your colour (White / Black / Random) and the clock, then tap
    **Create game**.
 3. Send your friend the **link** (Copy link button) or the **6-character code**.
@@ -198,11 +197,9 @@ clock itself to distinguish claimable from automatic draws.
    drops, the board is kept and either player can tap **Reconnect** with the
    same code, and the position re-syncs from the host.
 
-Notes: there is no account and no game server. The two browsers connect
-directly (WebRTC data channel), using PeerJS's free cloud service only to
-introduce them to each other (signalling). A small number of strict networks
-(some symmetric NATs) can block direct WebRTC connections; trying a different
-network (e.g. mobile data vs Wi-Fi) usually fixes it.
+Notes: there is no account. Moves travel through Metered's free realtime
+relay over a secure WebSocket (port 443), so strict school networks and
+mobile data work — no direct browser-to-browser connection is needed.
 
 ## Engine
 
