@@ -462,7 +462,7 @@
     </div>
 
     <div id="panel-custom" class="hidden">
-      <p class="hint"><b>Build any position</b> &mdash; five queens, a pawn army, whatever you want. Pick a piece below, then tap squares to place it. Tap a placed piece with no piece selected to remove it.</p>
+      <p class="hint"><b>Build any position</b> &mdash; starts with the full set of pieces, so just add or remove what you want: five queens, a pawn army, whatever. Pick a piece below, then tap squares to place it. Tap a placed piece with no piece selected to remove it.</p>
       <div class="palette" id="paletteWhite" aria-label="White pieces"></div>
       <div class="palette" id="paletteBlack" aria-label="Black pieces"></div>
       <div class="row">
@@ -1030,7 +1030,7 @@ let pendingPromo = null;           // {from,to}
 let engineThinking = false;
 let lessonNote = '';
 let customStartFen = null;         // FEN a custom game started from (null = normal)
-const editor = { active: false, map: {}, brush: null }; // brush: {color,type} | 'erase' | null
+const editor = { active: false, map: {}, brush: null, touched: false }; // brush: {color,type} | 'erase' | null; touched = user has edited this session
 const puzzle = { current: null, index: 0, colour: 'w', step: 0, solved: false,
   failed: false, hinted: false, rating: 1000, streak: 0, solvedCount: 0, attempted: 0 };
 let soundOn = true;
@@ -3332,13 +3332,14 @@ function maybeLiveAnalysis() {
   }, 250);
 }
 
+const EDITOR_START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const CUSTOM_PRESETS = [
   ['5 Queens vs normal', 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/QQQKQQ2 w - - 0 1'],
   ['Queen army (both)', 'qqqkqq2/pppppppp/8/8/8/8/PPPPPPPP/QQQKQQ2 w - - 0 1'],
   ['Knight army', 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/NNNKNN2 w - - 0 1'],
   ['Pawns only', '4k3/pppppppp/8/8/8/8/PPPPPPPP/4K3 w - - 0 1'],
   ['Kings only', '4k3/8/8/8/8/8/8/4K3 w - - 0 1'],
-  ['Normal start', 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1']
+  ['Normal start', EDITOR_START_FEN]
 ];
 function fenPlacementToMap(placement) {
   const map = {};
@@ -3461,6 +3462,7 @@ function syncEditorUI() {
   render();
 }
 function editorTap(sq) {
+  editor.touched = true;
   const existing = editor.map[sq];
   if (editor.brush === 'erase') delete editor.map[sq];
   else if (editor.brush) {
@@ -3471,11 +3473,12 @@ function editorTap(sq) {
   beep(600, .03, 'sine', .02);
   syncEditorUI();
 }
-function editorFromFen(fen) {
+function editorFromFen(fen, markTouched) {
   const parts = String(fen || '').trim().split(/\s+/);
   const map = fenPlacementToMap(parts[0]);
   if (!map) return false;
   editor.map = map;
+  editor.touched = !!markTouched;
   $('customTurnSel').value = parts[1] === 'b' ? 'b' : 'w';
   const castling = parts[2] || '-';
   $('castleK').checked = castling.includes('K');
@@ -3729,7 +3732,7 @@ function initCustomPuzzles() {
   for (const [name, fen] of CUSTOM_PRESETS) {
     const btn = document.createElement('button');
     btn.type = 'button'; btn.textContent = name;
-    btn.addEventListener('click', () => editorFromFen(fen));
+    btn.addEventListener('click', () => editorFromFen(fen, true));
     grid.appendChild(btn);
   }
   const epSel = $('customEpSel');
@@ -3743,15 +3746,15 @@ function initCustomPuzzles() {
     botSel.appendChild(o);
   }
   $('editorStartBtn').addEventListener('click', () =>
-    editorFromFen('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'));
+    editorFromFen(EDITOR_START_FEN, true));
   $('editorClearBtn').addEventListener('click', () => {
-    editor.map = {}; syncEditorUI();
+    editor.map = {}; editor.touched = true; syncEditorUI();
   });
   $('editorFlipBtn').addEventListener('click', () => {
     orientation = orientation === 'w' ? 'b' : 'w'; render();
   });
   for (const id of ['customTurnSel', 'customEpSel', 'castleK', 'castleQ', 'castleBk', 'castleBq'])
-    $(id).addEventListener('change', syncEditorUI);
+    $(id).addEventListener('change', () => { editor.touched = true; syncEditorUI(); });
   $('customOpponentSel').addEventListener('change', () => {
     const v = $('customOpponentSel').value;
     $('customLevelRow').classList.toggle('hidden', v !== 'engine');
@@ -3761,7 +3764,7 @@ function initCustomPuzzles() {
   $('loadFenBtn').addEventListener('click', () => {
     const fen = $('customFen').value.trim();
     const errors = validateCustomFen(fen);
-    if (!editorFromFen(fen)) {
+    if (!editorFromFen(fen, true)) {
       $('customError').textContent = 'Could not read that FEN board layout.';
       return;
     }
@@ -3790,7 +3793,6 @@ function initCustomPuzzles() {
 
 function setMode(newMode, opts) {
   const keepCustom = !!(opts && opts.keepCustom);
-  const prevFen = chess.fen();
   mode = newMode;
   if (!keepCustom && mode !== 'custom') customStartFen = null;
   editor.active = mode === 'custom';
@@ -3828,7 +3830,10 @@ function setMode(newMode, opts) {
     exitAnalysis(true);
     gameOver = false; engineThinking = false; clockRunning = false;
     selected = null; legalForSelected = [];
-    editorFromFen(customStartFen || prevFen);
+    // Open with the full standard set so pieces are easy to add/remove,
+    // but never wipe edits already made this session on a tab switch.
+    if (editor.touched) syncEditorUI();
+    else editorFromFen(EDITOR_START_FEN);
     return;
   }
   if (mode === 'puzzle') {
@@ -4146,7 +4151,7 @@ if (roomParam) {
 const fenParam = new URLSearchParams(location.search).get('fen');
 if (fenParam && !roomParam) {
   setMode('custom');
-  if (!editorFromFen(fenParam))
+  if (!editorFromFen(fenParam, true))
     $('customError').textContent = 'That shared FEN could not be read.';
   else {
     const errors = validateCustomFen(editorFen());
