@@ -415,7 +415,7 @@
 
     
     <div id="panel-bot" class="hidden">
-      <p class="hint">Bots built from <b>every</b> public Chess.com game (all time controls, both accounts pooled per person): their openings, habits, strength and how long they actually think per move. <b>Muse ratings are set by Mohamed</b> (Mohamed 650, Pratik 700, Sayed 630, Gurbir 550) and the bots' playing strength is calibrated to them. Not their Chess.com ratings.</p>
+      <p class="hint">Bots built from <b>every</b> public Chess.com game (all time controls, both accounts pooled per person): their openings, habits, strength and how long they actually think per move. <b>Analysed by Muse</b> (Mohamed 650, Pratik 700, Sayed 630, Gurbir 550), with playing strength calibrated to those ratings. Not their Chess.com ratings.</p>
       <div class="row"><label for="botSideSel">Play as</label>
         <select id="botSideSel"><option value="w" selected>White</option><option value="b">Black</option><option value="random">Random</option></select>
       </div>
@@ -2146,7 +2146,7 @@ function updateEngineLabel() {
    MOJESTAR + Mohamed26910; Sayed: ssymm308 + elosnatcher68; Gurbir:
    Gavi_i + Badman-gavi; Pratik: Pratik2r5). Self-vs-self games and
    Gurbir games vs gavi-named opponents excluded (0 found). Muse
-   rating: MANUAL override set by Mohamed 15 Dec 2026 (Mohamed 650,
+   rating: MANUAL override 15 Dec 2026 (Mohamed 650,
    Pratik 700, Sayed 630, Gurbir 550), replacing the calculated
    performance+10% ratings; skill/depth/blunder calibrated to match.
    NOT Chess.com rating. Opening book = actual move
@@ -2337,7 +2337,7 @@ function renderBotCards() {
   wrap.innerHTML = FRIEND_BOTS.map(b =>
     '<div class="bot-card"><div class="bot-head"><div class="bot-avatar" style="background:' + b.avatarColour + '" aria-hidden="true">' + b.name.charAt(0) + '</div>' +
     '<div><h3>' + b.name + ' <span class="bot-rating">' + b.rating + '</span></h3>' +
-    '<div class="bot-meta">Muse rating set by Mohamed · ' + b.games + ' games analysed · thinks ~' + b.timing.median + 's/move · @' + b.username + '</div></div></div>' +
+    '<div class="bot-meta">Analysed by Muse · ' + b.games + ' games analysed · thinks ~' + b.timing.median + 's/move · @' + b.username + '</div></div></div>' +
     '<p class="bot-desc">' + b.desc + '</p>' +
     '<button class="btn gold grow" data-bot="' + b.id + '">Play ' + b.name + '</button></div>'
   ).join('');
