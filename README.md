@@ -30,8 +30,10 @@ Built by Mohamed. Muse is his Jarvis; this is Muse's board.
   and move quality sampled at rating-calibrated rates (best/good/inaccuracy/
   mistake/blunder bands vs Stockfish MultiPV, with a human-like mistake
   model: plausible errors only — no free queen/rook gifts or mate-in-1
-  handouts) so they play like their set
-  Muse rating — Mohamed 650, Pratik 700, Sayed 630, Gurbir 550, ratings set
+  handouts; purposeful play weighted by each person's pooled style —
+  development, castling/defence, punishing hanging pieces, endgame
+  conversion, avoiding repetition when winning) so they play like their set
+  Muse rating — Mohamed 650, Pratik 700, Sayed 630, Gurbir 600, ratings set
   by Mohamed. See `bots-analysis.md`.
 - **Custom games** — board editor with piece palette (place/remove/erase),
   fun presets (5 Queens vs normal, Queen army, Knight army, Pawns only,
@@ -53,6 +55,12 @@ Built by Mohamed. Muse is his Jarvis; this is Muse's board.
   re-syncs the guest every few seconds (and after every move), so both
   screens show the same clocks.
 - **Free Game Review / analysis** — see below. No account, no paywall.
+- **Premoves & undo** — queue one premove while your opponent thinks in
+  online friend games and vs Friend Bots (highlighted, executes instantly if
+  still legal, cancels cleanly if not; right-click or tap elsewhere to
+  cancel). Undo works everywhere: online it sends your opponent an
+  accept/decline request, vs bots/engine it takes back the full round, and
+  locally it steps back one ply at a time.
 - **Drag and drop** — hold a piece and move it (mouse or touch); it lifts and
   follows your cursor with legal targets highlighted, drops on a legal square
   to move, snaps back otherwise. Click-to-move still works too. Dragging is
@@ -119,19 +127,13 @@ description describe the educational purpose accurately:
 
 Hit **Review game** any time (or on the game-over screen). Stockfish analyses
 every position in your browser **in parallel**: up to 4 Stockfish 19 Lite
-workers (16 MB hash each, sized to your CPU cores) share the positions, with
-adaptive depth — book positions depth 10 / ~140 ms, normal positions
-depth 12 / ~260 ms — plus a progress bar with ETA and Cancel (Cancel also
-sends UCI `stop` to the workers). Results are cached per position/engine, and
-deeper cached results (e.g. from live analysis) are reused instead of
-recomputed; terminal positions (mate/stalemate/insufficient material) need
-no engine time at all. That makes a typical 60-position review roughly
-4 workers × 260 ms ÷ 4 ≈ **4 seconds of engine time** (plus worker start-up
-on first use), versus up to ~30 seconds for the old sequential
-depth-14 / 500 ms pass. The board follows
-the analysis position-by-position, critical positions (blunders, misses,
-brilliant/great candidates) are then deep-checked in parallel at depth 16,
-and when the
+workers share the positions at one **fixed depth 14, never time-based**, so
+re-running a review on the same game gives identical classifications and
+accuracy. Evals are cached by position + engine + exact depth, classifications
+are computed once from those stored evals, and the board badge, move list,
+summary counts and accuracy all read that single result — they cannot
+disagree. Terminal positions need no engine time. The board follows
+the analysis position-by-position, and when the
 review finishes the board **plays through the game automatically** — Play/Pause
 button, Slow/Normal/Fast speed, classification badge on the moved piece,
 best-move arrow, eval bar, move-list highlight with auto-scroll, eval-graph
@@ -165,7 +167,7 @@ assets, logos or text):
 - **Interactive exploration**: in review, play a different move on the board
   at any position to start a variation — no cap on depth (50+ moves fine).
   Play both sides yourself or tap **Engine reply**; every explored move is
-  analysed (depth 12, serial queue, position-keyed eval cache) and gets the
+  analysed (fixed depth 14, serial queue, position-keyed eval cache) and gets the
   same classification icon/badge, explanation, eval and best-move arrow as
   game moves. Back/Forward (or ←/→) step through the variation, the
   variation move list is clickable, branching truncates the old future, and
