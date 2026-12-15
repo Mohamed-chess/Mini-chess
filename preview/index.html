@@ -173,6 +173,13 @@
   #reviewCounter{font-size:13px;font-weight:800;color:#c9c3b8;white-space:nowrap}
   .explain{background:#1f1d1b;border-left:4px solid #81b64c;border-radius:8px;padding:10px 12px;font-size:14px;line-height:1.5;min-height:58px}
   .explain .pv{color:#a8a29a;font-size:12.5px;word-break:break-word}
+  .explorebox{background:#24211d;border:1px solid #4a4438;border-radius:12px;padding:10px 12px;margin:10px 0}
+  .explorebox h3{margin:0 0 4px;font-size:15px}
+  .explore-moves{font-size:14px;line-height:1.7;word-break:break-word;min-height:24px}
+  .explore-moves .cur{background:#81b64c;color:#111;border-radius:5px;padding:1px 5px;font-weight:800}
+  .explore-moves button{background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:1px 3px;border-radius:5px}
+  .explore-row{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+  .explore-row .wide{grid-column:1/-1}
   .switch{display:flex;align-items:center;gap:8px;font-weight:800;color:#e8e4dc;cursor:pointer}
   .switch input{width:19px;height:19px;accent-color:#81b64c}
   textarea.pgn{width:100%;min-height:74px;background:#1f1d1b;color:#d8d3c8;border:1px solid #3a3733;border-radius:10px;padding:9px;font:12px ui-monospace,monospace}
@@ -627,6 +634,17 @@
         <button class="btn ghost" id="navLast" title="Last position (End)">&gt;&#124;</button>
       </div>
       <div class="explain" id="analysisExplain">Play a game, then hit <b>Review this game</b>. Every move gets classified &mdash; Brilliant, Best, Blunder and everything in between &mdash; with accuracy for both players.</div>
+      <div class="explorebox hidden" id="exploreBox">
+        <h3>&#128269; Explore a different move</h3>
+        <p class="hint" id="exploreHint">In review, play any move on the board for the side to move. It starts a variation &mdash; every explored move is analysed and gets its icon, just like the game.</p>
+        <div class="explore-moves" id="exploreMoves"></div>
+        <div class="explore-row">
+          <button class="btn ghost" id="exploreBackBtn">&lt; Back</button>
+          <button class="btn ghost" id="exploreForwardBtn">Forward &gt;</button>
+          <button class="btn ghost" id="exploreEngineBtn">Engine reply</button>
+          <button class="btn gold" id="exploreReturnBtn">Return to main line</button>
+        </div>
+      </div>
       <h2>PGN / FEN</h2>
       <textarea class="pgn" id="pgnOut" readonly placeholder="PGN will appear here"></textarea>
       <div class="row">
@@ -1037,7 +1055,8 @@ let soundOn = true;
 
 const analysis = { active:false, reviewing:false, cancel:false, viewIndex:0, playing:false, playTimer:null, graphPts:[],
   moves:[], fens:[], results:[], classes:[], live:false, liveResult:null, liveFen:null, opening:'',
-  resultText:'', resultCode:'', resultReason:'' };
+  resultText:'', resultCode:'', resultReason:'',
+  explore:{ active:false, baseIndex:0, moves:[], fens:[], results:[], classes:[], index:0, analysing:false, token:0 } };
 const analysisCache = new Map(); // fen -> engine result at review depth
 
 let timeControl = 300;             // seconds, 0 = none
@@ -1069,9 +1088,13 @@ const sndMove = () => beep(520), sndCapture = () => beep(300, .1, 'triangle', .0
 function squareName(file, rank) { return FILES[file] + (rank + 1); } // file 0-7 a-h, rank 0-7 = 1-8
 
 let displayChessCache = { fen: null, chess: null };
+function exploreFen() {
+  const ex = analysis.explore;
+  return ex.active ? ex.fens[ex.index] : null;
+}
 function displayChess() {
   if (!analysis.active) return chess;
-  const fen = analysis.fens[analysis.viewIndex];
+  const fen = exploreFen() || analysis.fens[analysis.viewIndex];
   if (displayChessCache.fen !== fen) displayChessCache = { fen, chess: new Chess(fen) };
   return displayChessCache.chess;
 }
@@ -1080,7 +1103,11 @@ function escapeHtml(x) {
     ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
 }
 function displayMoves() {
-  return analysis.active ? analysis.moves.slice(0, analysis.viewIndex) : moveHistory;
+  if (!analysis.active) return moveHistory;
+  const ex = analysis.explore;
+  return ex.active
+    ? analysis.moves.slice(0, ex.baseIndex).concat(ex.moves.slice(0, ex.index))
+    : analysis.moves.slice(0, analysis.viewIndex);
 }
 let squareEls = new Map();
 let squareState = new Map();   // sq -> signature of what is painted there
@@ -1134,16 +1161,19 @@ function render() {
     boardOrientationBuilt = orientation;
     squareState.clear();
   }
+  const ex = analysis.explore;
   const lm = editor.active ? null : analysis.active
-    ? (analysis.viewIndex > 0 ? analysis.moves[analysis.viewIndex - 1] : null) : lastMove;
-  const cls = analysis.active && analysis.viewIndex > 0
-    ? analysis.classes[analysis.viewIndex - 1] : null;
+    ? (ex.active ? (ex.index > 0 ? ex.moves[ex.index - 1] : null)
+       : (analysis.viewIndex > 0 ? analysis.moves[analysis.viewIndex - 1] : null)) : lastMove;
+  const cls = analysis.active
+    ? (ex.active ? (ex.index > 0 ? ex.classes[ex.index - 1] : null)
+       : (analysis.viewIndex > 0 ? analysis.classes[analysis.viewIndex - 1] : null)) : null;
   for (const rank of ranks) {
     for (const file of files) {
       const sq = squareName(file, rank);
       const piece = board[7 - rank][file];
       const isTarget = targets.has(sq);
-      const badge = cls && analysis.moves[analysis.viewIndex - 1].to === sq ? cls.key : '';
+      const badge = cls && lm && lm.to === sq ? cls.key : '';
       const sig = [
         piece ? piece.color + piece.type : '',
         lm && (lm.from === sq || lm.to === sq) ? 'L' : '',
@@ -1176,6 +1206,7 @@ function render() {
     }
   }
   renderPanels();
+  renderExploreUI();
   drawArrow();
   updateEvalBar();
 }
@@ -1322,11 +1353,20 @@ function renderPanels() {
     sub = puzzle.current[4] + ' · puzzle rating ' + puzzle.current[3] +
       (puzzle.failed ? ' · streak reset' : '');
   }
+  else if (analysis.active && analysis.explore.active) {
+    const ex = analysis.explore;
+    const dc = displayChess();
+    status = ex.analysing ? 'Analysing your move…'
+      : 'Exploring — ' + (dc.turn() === 'w' ? 'White' : 'Black') + ' to move';
+    sub = 'Variation from move ' + Math.ceil((ex.baseIndex + 1) / 2) +
+      ' — play either side, or tap Engine reply. Main game untouched.';
+  }
   else if (analysis.active) {
     const i = analysis.viewIndex;
     status = i === 0 ? 'Review — start position'
       : 'Review — after ' + Math.ceil(i / 2) + (i % 2 ? '. ' : '… ') + analysis.moves[i - 1].san;
-    sub = 'Snapshot only — your live game is untouched. ← → to step through.';
+    sub = analysis.reviewing ? 'Analysing…' :
+      'Play a different move on the board to explore it. ← → to step through.';
   }
   else if (gameOver) { status = resultText; }
   else if (mode === 'friend' && !net.connected && moveHistory.length) {
@@ -1353,7 +1393,8 @@ function renderPanels() {
 
   const shownMoves = analysis.active ? analysis.moves : moveHistory;
   const movesKey = [analysis.active, analysis.viewIndex, shownMoves.length,
-    analysis.classes.length, shownMoves.length ? shownMoves[shownMoves.length - 1].san : ''].join('|');
+    analysis.classes.length, analysis.explore.active, analysis.explore.index,
+    shownMoves.length ? shownMoves[shownMoves.length - 1].san : ''].join('|');
   if (movesKey !== panelCache.moves) {
     panelCache.moves = movesKey;
     const mv = $('moves');
@@ -1388,7 +1429,7 @@ function renderPanels() {
 }
 
 function myTurn() {
-  if (analysis.active) return false; // review snapshot: board is read-only
+  if (analysis.active) return !analysis.reviewing && !editor.active; // review: explore variations, both sides
   if (gameOver || engineThinking) return false;
   if (editor.active) return false;
   if (mode === 'puzzle') return !!puzzle.current && !puzzle.solved && chess.turn() === puzzle.colour;
@@ -1403,21 +1444,23 @@ function onSquareTap(sq) {
   if (Date.now() < suppressClickUntil) return;
   if (editor.active) { editorTap(sq); return; }
   if (!myTurn()) return;
-  const piece = chess.get(sq);
+  const dc = displayChess();
+  const piece = dc.get(sq);
   if (selected) {
     const cand = legalForSelected.filter(m => m.to === sq);
     if (cand.length) {
       if (cand.some(m => m.promotion)) { openPromo(selected, sq); return; }
+      if (analysis.active) { exploreMove({ from: selected, to: sq }); return; }
       if (mode === 'puzzle') { puzzleAttempt(selected, sq); return; }
       doMove({ from: selected, to: sq }, 'local');
       return;
     }
   }
-  if (piece && piece.color === chess.turn()) {
-    if (mode === 'puzzle' && piece.color !== puzzle.colour) return;
-    if (mode !== 'local' && mode !== 'puzzle' && piece.color !== humanColour) return;
+  if (piece && piece.color === dc.turn()) {
+    if (!analysis.active && mode === 'puzzle' && piece.color !== puzzle.colour) return;
+    if (!analysis.active && mode !== 'local' && mode !== 'puzzle' && piece.color !== humanColour) return;
     selected = sq;
-    legalForSelected = chess.moves({ square: sq, verbose: true });
+    legalForSelected = dc.moves({ square: sq, verbose: true });
     beep(700, .03, 'sine', .02);
   } else {
     selected = null; legalForSelected = [];
@@ -1427,8 +1470,9 @@ function onSquareTap(sq) {
 
 let drag = null; // {from,piece,startX,startY,x,y,active,hoverSq,rect,size,legalSet,raf,pointerId}
 function canDragPiece(piece) {
-  return myTurn() && piece && piece.color === chess.turn() &&
-    (mode === 'local' || piece.color === humanColour ||
+  const dc = displayChess();
+  return myTurn() && piece && piece.color === dc.turn() &&
+    (analysis.active || mode === 'local' || piece.color === humanColour ||
      (mode === 'puzzle' && piece.color === puzzle.colour));
 }
 function squareFromRect(rect, clientX, clientY) {
@@ -1456,7 +1500,7 @@ function showSelection() {
   for (const m of legalForSelected) {
     const el = squareEls.get(m.to); if (!el) continue;
     const d = document.createElement('span');
-    d.className = chess.get(m.to) ? 'ring' : 'dot';
+    d.className = displayChess().get(m.to) ? 'ring' : 'dot';
     el.appendChild(d);
   }
 }
@@ -1511,6 +1555,7 @@ function onDragUp(e) {
   suppressClickUntil = Date.now() + 350;
   if (wasActive && cand.length) {
     if (cand.some(m => m.promotion)) { openPromo(from, dropSq); return; }
+    if (analysis.active) { exploreMove({ from, to: dropSq }); return; }
     if (mode === 'puzzle') { puzzleAttempt(from, dropSq); return; }
     doMove({ from, to: dropSq }, 'local');
   } else if (wasActive) {
@@ -1526,11 +1571,12 @@ function onDragCancel() {
 function onPointerDown(e, sq) {
   if (e.button !== undefined && e.button !== 0) return;
   if (!myTurn()) return;
-  const piece = chess.get(sq);
+  const dc = displayChess();
+  const piece = dc.get(sq);
   if (!canDragPiece(piece)) return;
   e.preventDefault();
   selected = sq;
-  legalForSelected = chess.moves({ square: sq, verbose: true });
+  legalForSelected = dc.moves({ square: sq, verbose: true });
   const rect = boardEl.getBoundingClientRect(); // cached once for the whole drag
   drag = { from: sq, piece, startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY,
     active: false, hoverSq: null, hoverEl: null, rect, size: rect.width / 8,
@@ -1545,7 +1591,7 @@ boardEl.addEventListener('dragstart', e => e.preventDefault());
 
 function openPromo(from, to) {
   pendingPromo = { from, to };
-  const colour = chess.turn();
+  const colour = displayChess().turn();
   const row = $('promoRow'); row.innerHTML = '';
   for (const p of ['q', 'r', 'b', 'n']) {
     const b = document.createElement('button');
@@ -1555,7 +1601,8 @@ function openPromo(from, to) {
     b.addEventListener('click', () => {
       $('promoOverlay').classList.remove('show');
       const pp = pendingPromo; pendingPromo = null;
-      if (pp && mode === 'puzzle') puzzleAttempt(pp.from, pp.to, p);
+      if (pp && analysis.active) exploreMove({ from: pp.from, to: pp.to, promotion: p });
+      else if (pp && mode === 'puzzle') puzzleAttempt(pp.from, pp.to, p);
       else if (pp) doMove({ from: pp.from, to: pp.to, promotion: p }, 'local');
     });
     row.appendChild(b);
@@ -2041,8 +2088,13 @@ function terminalResult(fen, source) {
   } catch (e) {}
   return null;
 }
+function analysisCacheKey(fen, label) {
+  // Position only: move counters do not change the evaluation, and ignoring
+  // them makes repeated positions in long variations cache-hit.
+  return fen.split(' ').slice(0, 4).join(' ') + '|' + label;
+}
 function cachedAnalysis(fen, depth, label) {
-  const r = analysisCache.get(fen + '|' + label);
+  const r = analysisCache.get(analysisCacheKey(fen, label));
   return r && (r.depth >= depth || r.depth === 0) ? r : null;
 }
 async function analyseFenWith(handle, fen, depth, movetime, forceDeep) {
@@ -2057,9 +2109,10 @@ async function analyseFenWith(handle, fen, depth, movetime, forceDeep) {
     r = builtInAnalyse(fen);
     await new Promise(res => setTimeout(res, 0)); // yield: built-in runs on main thread
   }
-  const prev = analysisCache.get(fen + '|' + r.source);
+  const key = analysisCacheKey(fen, r.source);
+  const prev = analysisCache.get(key);
   if (!prev || (r.depth || 0) >= (prev.depth || 0))
-    analysisCache.set(fen + '|' + r.source, r);
+    analysisCache.set(key, r);
   return r;
 }
 
@@ -2859,6 +2912,7 @@ const OPENINGS = [
   ['C00','French Defence','e4 e6'], ['C02','French Defence','e4 e6 d4 d5'],
   ['B07','Pirc Defence','e4 d6'], ['B06','Modern Defence','e4 g6'],
   ['C25','Vienna Game','e4 e5 Nc3'], ['C30','King’s Gambit','e4 e5 f4'],
+  ['C24','Bishop’s Opening','e4 e5 Bc4 Nf6'], ['C23','Bishop’s Opening','e4 e5 Bc4'],
   ['D06','Queen’s Gambit','d4 d5 c4'], ['D35','Queen’s Gambit Declined','d4 d5 c4 e6 Nc3 Nf6'],
   ['D10','Slav Defence','d4 d5 c4 c6'], ['E60','King’s Indian Defence','d4 Nf6 c4 g6'],
   ['E20','Nimzo-Indian Defence','d4 Nf6 c4 e6 Nc3 Bb4'], ['A45','Indian Defence','d4 Nf6'],
@@ -2934,8 +2988,10 @@ function updatePlaybackUI() {
   const has = analysis.active && analysis.moves.length > 0;
   btn.disabled = !has || analysis.reviewing;
   btn.innerHTML = analysis.playing ? '&#10073;&#10073; Pause' : '&#9654; Play review';
-  $('reviewCounter').textContent = analysis.active
-    ? analysis.viewIndex + ' / ' + analysis.moves.length : '';
+  $('reviewCounter').textContent = !analysis.active ? ''
+    : analysis.explore.active
+      ? 'Variation ' + analysis.explore.index + ' / ' + analysis.explore.moves.length
+      : analysis.viewIndex + ' / ' + analysis.moves.length;
 }
 function pausePlayback() {
   analysis.playing = false;
@@ -2943,6 +2999,7 @@ function pausePlayback() {
   updatePlaybackUI();
 }
 function setReviewView(ply) {
+  if (analysis.explore.active) clearExplore();
   analysis.viewIndex = Math.max(0, Math.min(analysis.moves.length, ply));
   render(); updatePlaybackUI(); updateGraphCursor();
 }
@@ -2960,12 +3017,14 @@ function schedulePlaybackStep() {
 }
 function startPlayback(fromStart) {
   if (!analysis.active || !analysis.moves.length || analysis.reviewing) return;
+  if (analysis.explore.active) returnToMainLine();
   if (fromStart || analysis.viewIndex >= analysis.moves.length) setReviewView(0);
   analysis.playing = true; updatePlaybackUI();
   schedulePlaybackStep();
 }
 function enterAnalysisView(ply) {
   pausePlayback(); // manual jump (move list / graph / nav / keys) pauses playback
+  if (analysis.explore.active) clearExplore();
   if (!analysis.active) {
     if (analysis.moves.length !== moveHistory.length) { snapshotGame(); analysis.classes = []; analysis.results = []; }
     else if (!analysis.fens.length) snapshotGame();
@@ -2977,6 +3036,7 @@ function enterAnalysisView(ply) {
 }
 function exitAnalysis(silent) {
   pausePlayback();
+  if (analysis.explore.active) clearExplore();
   if (!analysis.active && !silent) return;
   analysis.active = false; analysis.cancel = true; if (analysis.reviewing) stopAnalysisWorkers();
   const btn = $('exitAnalysisBtn'); if (btn) btn.classList.add('hidden');
@@ -3026,9 +3086,215 @@ function computeClasses() {
     return cls;
   });
 }
+
+function clearExplore() {
+  const ex = analysis.explore;
+  ex.active = false; ex.moves = []; ex.fens = []; ex.results = []; ex.classes = [];
+  ex.index = 0; ex.analysing = false; ex.token++;
+  selected = null; legalForSelected = [];
+}
+function returnToMainLine() {
+  const ex = analysis.explore;
+  if (!ex.active) return;
+  const base = ex.baseIndex;
+  clearExplore();
+  analysis.viewIndex = base;
+  render(); updatePlaybackUI(); updateGraphCursor();
+}
+function ensureExplore() {
+  const ex = analysis.explore;
+  if (ex.active) return ex;
+  ex.active = true;
+  ex.baseIndex = analysis.viewIndex;
+  ex.moves = []; ex.classes = []; ex.index = 0;
+  ex.fens = [analysis.fens[analysis.viewIndex]];
+  ex.results = [analysis.results[analysis.viewIndex] || null];
+  ex.analysing = false;
+  return ex;
+}
+function classifyExplored(before, after, mv, fenBefore) {
+  const ex = analysis.explore;
+  const mover = mv.color;
+  const winBefore = mover === 'w' ? winPctWhite(before) : 100 - winPctWhite(before);
+  const winAfter = mover === 'w' ? winPctWhite(after) : 100 - winPctWhite(after);
+  const bestCp = mover === 'w' ? evalCpWhite(before) : -evalCpWhite(before);
+  const playedCp = mover === 'w' ? evalCpWhite(after) : -evalCpWhite(after);
+  const second = (before.secondCpWhite != null || before.secondMateWhite != null)
+    ? { cpWhite: before.secondCpWhite, mateWhite: before.secondMateWhite } : null;
+  const secondWin = second ? (mover === 'w' ? winPctWhite(second) : 100 - winPctWhite(second)) : winBefore;
+  const sans = analysis.moves.slice(0, ex.baseIndex).map(m => m.san)
+    .concat(ex.moves.map(m => m.san));
+  const ply = ex.baseIndex + ex.moves.indexOf(mv);
+  const cls = classifyMove({
+    winBefore, winAfter,
+    cpLoss: Math.max(0, Math.min(1500, bestCp) - Math.max(-1500, Math.min(1500, playedCp))),
+    isBest: !!before.bestUci && (mv.from + mv.to + (mv.promotion || '')) === before.bestUci,
+    secondGapWin: Math.max(0, winBefore - secondWin),
+    isBook: isBookMove(sans, ply),
+    isSacrifice: isSacrificeMove(fenBefore, mv)
+  });
+  cls.bestUci = before.bestUci;
+  cls.bestSan = uciToSan(fenBefore, before.bestUci);
+  cls.evalAfter = after;
+  cls.source = after.source || before.source;
+  return cls;
+}
+let exploreQueue = Promise.resolve();
+function analyseExploreMove(moveIndex, token) {
+  const ex = analysis.explore;
+  const mv = ex.moves[moveIndex];
+  const fenBefore = ex.fens[moveIndex], fenAfter = ex.fens[moveIndex + 1];
+  if (!mv) return Promise.resolve();
+  ex.analysing = true;
+  // Serial queue: playing 50+ moves deep never spawns 50 concurrent engine
+  // searches; each move reuses the previous move's "after" eval as its
+  // "before", and repeated positions hit the eval cache.
+  const task = async () => {
+    if (ex.moves[moveIndex] !== mv) return; // branched away / cleared
+    try {
+      let before = ex.results[moveIndex];
+      if (!before) {
+        before = await analyseFen(fenBefore, 12, 350);
+        if (ex.moves[moveIndex] === mv) ex.results[moveIndex] = before;
+      }
+      let after = ex.results[moveIndex + 1];
+      if (!after) {
+        after = await analyseFen(fenAfter, 12, 350);
+        if (ex.moves[moveIndex] === mv) ex.results[moveIndex + 1] = after;
+      }
+      if (ex.moves[moveIndex] === mv && before && after)
+        ex.classes[moveIndex] = classifyExplored(before, after, mv, fenBefore);
+    } catch (e) { /* built-in fallback inside analyseFen; keep board usable */ }
+    if (analysis.active && ex.active) render();
+  };
+  exploreQueue = exploreQueue.then(task, task).then(() => {
+    if (token === ex.token) { ex.analysing = false; if (analysis.active) render(); }
+  });
+  return exploreQueue;
+}
+function exploreMove(moveObj) {
+  if (!analysis.active || analysis.reviewing || editor.active) return null;
+  pausePlayback();
+  const ex = analysis.explore;
+  // Playing the actual game move just steps forward in the main line.
+  if (!ex.active && analysis.viewIndex < analysis.moves.length) {
+    const main = analysis.moves[analysis.viewIndex];
+    if (main.from === moveObj.from && main.to === moveObj.to &&
+        (main.promotion || undefined) === (moveObj.promotion || undefined)) {
+      setReviewView(analysis.viewIndex + 1);
+      return main;
+    }
+  }
+  ensureExplore();
+  // Replaying the next variation move just steps forward.
+  if (ex.index < ex.moves.length) {
+    const nxt = ex.moves[ex.index];
+    if (nxt.from === moveObj.from && nxt.to === moveObj.to &&
+        (nxt.promotion || undefined) === (moveObj.promotion || undefined)) {
+      ex.index++; selected = null; legalForSelected = []; render(); updatePlaybackUI();
+      return nxt;
+    }
+    // Branching: drop the old future of the variation.
+    ex.moves.length = ex.index; ex.classes.length = ex.index;
+    ex.fens.length = ex.index + 1; ex.results.length = ex.index + 1;
+  }
+  const c = new Chess(ex.fens[ex.index]);
+  let mv = null;
+  try { mv = c.move(moveObj); } catch (e) { mv = null; }
+  if (!mv) { render(); return null; }
+  ex.moves.push(mv);
+  ex.fens.push(c.fen());
+  ex.results.push(null);
+  ex.classes.push(null);
+  ex.index++;
+  selected = null; legalForSelected = [];
+  if (mv.captured) sndCapture(); else sndMove();
+  if ((c.isCheck ? c.isCheck() : c.inCheck()) && !c.isCheckmate()) sndCheck();
+  const token = ++ex.token;
+  render(); updatePlaybackUI();
+  analyseExploreMove(ex.index - 1, token);
+  return mv;
+}
+async function exploreEngineReply() {
+  if (!analysis.active || analysis.reviewing || analysis.explore.analysing) return;
+  ensureExplore();
+  const ex = analysis.explore;
+  const fen = ex.fens[ex.index];
+  const c = new Chess(fen);
+  if (c.isCheckmate() || c.isStalemate() || c.isDraw() || c.isInsufficientMaterial()) return;
+  ex.analysing = true; render();
+  const token = ex.token;
+  let r = ex.results[ex.index];
+  if (!r) r = await analyseFen(fen, 12, 350);
+  if (token !== ex.token || !ex.active || ex.fens[ex.index] !== fen) return;
+  ex.results[ex.index] = r;
+  ex.analysing = false;
+  if (r && r.bestUci) {
+    exploreMove({ from: r.bestUci.slice(0, 2), to: r.bestUci.slice(2, 4),
+                  promotion: r.bestUci[4] || undefined });
+  } else render();
+}
+function exploreGo(index) {
+  const ex = analysis.explore;
+  if (!ex.active) return;
+  ex.index = Math.max(0, Math.min(ex.moves.length, index));
+  selected = null; legalForSelected = [];
+  render(); updatePlaybackUI();
+}
+let exploreUiKey = '';
+function renderExploreUI() {
+  const box = $('exploreBox'); if (!box) return;
+  const ex = analysis.explore;
+  const show = analysis.active && !analysis.reviewing;
+  const key = [show, ex.active, ex.baseIndex, ex.index, ex.moves.length,
+    ex.moves.map(m => m.san).join(' '),
+    ex.classes.map(c => c ? c.key : '-').join(','),
+    ex.analysing].join('|');
+  if (key === exploreUiKey) return;
+  exploreUiKey = key;
+  box.classList.toggle('hidden', !show);
+  if (!show) return;
+  $('exploreHint').textContent = ex.active
+    ? 'Variation from the main game — play either side on the board. Each move is analysed and gets its icon. The original game and review are unchanged.'
+    : 'Play any move on the board for the side to move to start a variation. Every explored move is analysed — Brilliant, Great, Blunder and all.';
+  const list = $('exploreMoves');
+  if (!ex.active || !ex.moves.length) {
+    list.innerHTML = '<span class="hint">No variation yet — try a different move on the board.</span>';
+  } else {
+    list.innerHTML = ex.moves.map((m, i) => {
+      const ply = ex.baseIndex + i;
+      const num = ply % 2 === 0 ? (ply / 2 + 1) + '. ' : (i === 0 ? (Math.floor(ply / 2) + 1) + '… ' : '');
+      const c = ex.classes[i];
+      const badge = c ? ' <span class="cls cls-' + c.key + '" title="' + c.label + '">' + c.icon + '</span>'
+        : ' <span class="hint">…</span>';
+      return num + '<button type="button" data-explore-ply="' + (i + 1) + '" class="' +
+        (ex.index === i + 1 ? 'cur' : '') + '">' + escapeHtml(m.san) + badge + '</button>';
+    }).join(' ');
+  }
+  $('exploreBackBtn').disabled = !ex.active || ex.index === 0;
+  $('exploreForwardBtn').disabled = !ex.active || ex.index >= ex.moves.length;
+  $('exploreEngineBtn').disabled = ex.analysing;
+  $('exploreReturnBtn').disabled = !ex.active;
+}
+function navReview(action) {
+  const ex = analysis.explore;
+  if (analysis.active && ex.active) {
+    pausePlayback();
+    if (action === 'first') exploreGo(0);
+    else if (action === 'prev') exploreGo(ex.index - 1);
+    else if (action === 'next') exploreGo(ex.index + 1);
+    else if (action === 'last') exploreGo(ex.moves.length);
+    return;
+  }
+  const cur = analysis.active ? analysis.viewIndex : moveHistory.length;
+  const total = analysis.active ? analysis.moves.length : moveHistory.length;
+  enterAnalysisView(action === 'first' ? 0 : action === 'prev' ? cur - 1 :
+                    action === 'next' ? cur + 1 : total);
+}
 async function startReview() {
   if (analysis.reviewing) return;
   pausePlayback();
+  clearExplore();
   snapshotGame();
   analysis.active = true; analysis.reviewing = true; analysis.cancel = false;
   analysis.results = []; analysis.classes = [];
@@ -3227,13 +3493,42 @@ function currentPgn() {
 }
 let analysisUiKey = '';
 function updateAnalysisUI() {
+  const ex = analysis.explore;
   const key = [analysis.active, analysis.viewIndex, analysis.classes.length,
-    analysis.live, analysis.liveFen, moveHistory.length].join('|');
+    analysis.live, analysis.liveFen, moveHistory.length, analysis.reviewing,
+    ex.active, ex.baseIndex, ex.index, ex.moves.length, ex.analysing,
+    ex.classes.map(c => c ? c.key : '-').join(',')].join('|');
   if (key === analysisUiKey) return;
   analysisUiKey = key;
   $('pgnOut').value = currentPgn();
   const box = $('analysisExplain');
-  if (analysis.active && analysis.classes.length) {
+  if (analysis.active && ex.active) {
+    if (ex.index === 0) {
+      box.innerHTML = '<b>Exploring from here.</b> Play a different move on the board — it will be analysed and classified.';
+    } else {
+      const mv = ex.moves[ex.index - 1], c = ex.classes[ex.index - 1];
+      const ply = ex.baseIndex + ex.index - 1;
+      const num = Math.ceil((ply + 1) / 2) + (mv.color === 'w' ? '. ' : '… ');
+      if (!c) {
+        box.innerHTML = '<b>' + num + escapeHtml(mv.san) + '</b> — analysing this move…';
+      } else {
+        let text = '<span class="cls cls-' + c.key + '">' + c.icon + '</span> <b>' + c.label +
+          '</b> — ' + num + escapeHtml(mv.san) + ' (variation). ';
+        if (c.key === 'book') text += 'Known opening theory.';
+        else if (c.key === 'brilliant') text += 'A sacrifice the engine loves. Brave and correct!';
+        else if (c.key === 'great') text += 'The only move that really works — well spotted.';
+        else if (c.key === 'best') text += 'The engine’s top choice.';
+        else if (c.key === 'miss') text += 'A winning chance slipped away' + (c.bestSan ? ' — ' + c.bestSan + ' was the way' : '') + '.';
+        else if (c.bestSan && c.bestSan !== mv.san) text += c.bestSan + ' was best.';
+        text += ' Eval now <b>' + formatEval(c.evalAfter) + '</b> (White perspective).';
+        const pv = pvToSan(ex.fens[ex.index], (ex.results[ex.index] || {}).pvUci);
+        if (pv) text += '<div class="pv">Engine line from here: ' + pv + '</div>';
+        box.innerHTML = text;
+      }
+    }
+  } else if (analysis.active && !analysis.classes.length && !analysis.reviewing) {
+    box.innerHTML = '<b>Review position.</b> Play a different move on the board to explore it, or hit <b>Review this game</b> for the full classification.';
+  } else if (analysis.active && analysis.classes.length) {
     const i = analysis.viewIndex;
     if (i === 0) {
       box.innerHTML = '<b>Start position.</b> ' + (analysis.opening ? 'Opening: ' + analysis.opening + '. ' : '') +
@@ -3263,6 +3558,8 @@ function updateAnalysisUI() {
 }
 
 function displayedEvalResult() {
+  if (analysis.active && analysis.explore.active)
+    return analysis.explore.results[analysis.explore.index] || null;
   if (analysis.active) return analysis.results[analysis.viewIndex] || null;
   if (analysis.live && analysis.liveFen === chess.fen()) return analysis.liveResult;
   return null;
@@ -3291,7 +3588,13 @@ let arrowCacheKey = '';
 function drawArrow() {
   const layer = $('arrowLayer');
   let uci = null;
-  if (analysis.active) {
+  if (analysis.active && analysis.explore.active) {
+    const ex = analysis.explore;
+    if (ex.index > 0 && ex.classes[ex.index - 1] && ex.classes[ex.index - 1].bestUci &&
+        !['best','book','brilliant','great'].includes(ex.classes[ex.index - 1].key))
+      uci = ex.classes[ex.index - 1].bestUci;
+    else if (ex.results[ex.index]) uci = ex.results[ex.index].bestUci;
+  } else if (analysis.active) {
     const i = analysis.viewIndex;
     if (i > 0 && analysis.classes[i - 1] && analysis.classes[i - 1].bestUci &&
         !['best','book','brilliant','great'].includes(analysis.classes[i - 1].key))
@@ -4017,17 +4320,25 @@ $('liveAnalysisToggle').addEventListener('change', e => {
   if (!analysis.live) { analysis.liveResult = null; analysis.liveFen = null; render(); }
   else maybeLiveAnalysis();
 });
-$('navFirst').addEventListener('click', () => enterAnalysisView(0));
-$('navPrev').addEventListener('click', () => enterAnalysisView((analysis.active ? analysis.viewIndex : moveHistory.length) - 1));
-$('navNext').addEventListener('click', () => enterAnalysisView((analysis.active ? analysis.viewIndex : moveHistory.length) + 1));
-$('navLast').addEventListener('click', () => enterAnalysisView(analysis.active ? analysis.moves.length : moveHistory.length));
+$('navFirst').addEventListener('click', () => navReview('first'));
+$('navPrev').addEventListener('click', () => navReview('prev'));
+$('navNext').addEventListener('click', () => navReview('next'));
+$('navLast').addEventListener('click', () => navReview('last'));
+$('exploreBackBtn').addEventListener('click', () => exploreGo(analysis.explore.index - 1));
+$('exploreForwardBtn').addEventListener('click', () => exploreGo(analysis.explore.index + 1));
+$('exploreEngineBtn').addEventListener('click', exploreEngineReply);
+$('exploreReturnBtn').addEventListener('click', returnToMainLine);
+$('exploreMoves').addEventListener('click', e => {
+  const b = e.target.closest('[data-explore-ply]');
+  if (b) exploreGo(parseInt(b.dataset.explorePly, 10));
+});
 document.addEventListener('keydown', e => {
   if (!analysis.active) return;
   if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
-  if (e.key === 'ArrowLeft') { enterAnalysisView(analysis.viewIndex - 1); e.preventDefault(); }
-  else if (e.key === 'ArrowRight') { enterAnalysisView(analysis.viewIndex + 1); e.preventDefault(); }
-  else if (e.key === 'Home') { enterAnalysisView(0); e.preventDefault(); }
-  else if (e.key === 'End') { enterAnalysisView(analysis.moves.length); e.preventDefault(); }
+  if (e.key === 'ArrowLeft') { navReview('prev'); e.preventDefault(); }
+  else if (e.key === 'ArrowRight') { navReview('next'); e.preventDefault(); }
+  else if (e.key === 'Home') { navReview('first'); e.preventDefault(); }
+  else if (e.key === 'End') { navReview('last'); e.preventDefault(); }
 });
 async function copyText(text, btn, label) {
   try { await navigator.clipboard.writeText(text); }
@@ -4037,7 +4348,7 @@ async function copyText(text, btn, label) {
 }
 $('copyPgnBtn').addEventListener('click', e => copyText(currentPgn(), e.target, 'Copy PGN'));
 $('copyFenBtn').addEventListener('click', e =>
-  copyText(analysis.active ? analysis.fens[analysis.viewIndex] : chess.fen(), e.target, 'Copy FEN'));
+  copyText(analysis.active ? (exploreFen() || analysis.fens[analysis.viewIndex]) : chess.fen(), e.target, 'Copy FEN'));
 
 function populateLearnPieces() {
   document.querySelectorAll('[data-learn-piece]').forEach(el => {
@@ -4163,7 +4474,7 @@ if (fenParam && !roomParam) {
 
 // Exposed for debugging/tests in the console.
 window.__museChess = { FRIEND_BOTS, botBookMove, botThinkMs, startBotGame, get activeBot(){return activeBot;}, get mode(){return mode;}, get chess() { return chess; }, evaluate, builtInMove, Chess, friendDisplayNames, net,
-  classifyMove, winPctFromCp, moveAccuracy, detectOpening, isBookMove, nextReviewIndex, squareFromRect, analysis, startReview, startPlayback, pausePlayback,
+  classifyMove, winPctFromCp, moveAccuracy, detectOpening, isBookMove, nextReviewIndex, squareFromRect, analysis, startReview, startPlayback, pausePlayback, exploreMove, exploreEngineReply, exploreGo, returnToMainLine, enterAnalysisView, doMove,
   positionKeyFromFen, countRepetitions, drawClaimState, hasMatingMaterial, timeoutResult, runWorkerPool, claimDraw, currentDrawState, loadLessonPosition,
   PUZZLES, puzzle, puzzleAttempt, botCalibration, botPickMove, botBandOf, startPuzzle, loadPuzzle, filteredPuzzles, editor, editorFen, editorFromFen, validateCustomFen, startCustomGame, setMode,
   get customStartFen(){return customStartFen;}, applyState, sendState };

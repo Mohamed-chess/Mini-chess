@@ -160,7 +160,17 @@ assets, logos or text):
   during engine/local games. It is disabled during a live friend game until
   the game ends (fair play), and Review always works on a snapshot, so it can
   never disturb — or leak to — a live game.
-- **Copy PGN / Copy FEN** from the Analysis tab.
+- **Interactive exploration**: in review, play a different move on the board
+  at any position to start a variation — no cap on depth (50+ moves fine).
+  Play both sides yourself or tap **Engine reply**; every explored move is
+  analysed (depth 12, serial queue, position-keyed eval cache) and gets the
+  same classification icon/badge, explanation, eval and best-move arrow as
+  game moves. Back/Forward (or ←/→) step through the variation, the
+  variation move list is clickable, branching truncates the old future, and
+  **Return to main line** restores the reviewed game exactly — the original
+  game, review results and any live game are never altered.
+- **Copy PGN / Copy FEN** from the Analysis tab (FEN follows the explored
+  position while exploring).
 
 How the numbers work (also documented in `index.html`):
 
