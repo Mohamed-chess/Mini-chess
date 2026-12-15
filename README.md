@@ -7,7 +7,7 @@ two-player on one device, then analyse the game with Stockfish. Free, no
 account, no backend, no build step. Just static files, made to host on
 **GitHub Pages** (free tier).
 
-Built for Mohamed. Muse is his Jarvis; this is Muse's board.
+Built by Mohamed. Muse is his Jarvis; this is Muse's board.
 
 ## Features
 
