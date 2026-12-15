@@ -1388,8 +1388,8 @@ function renderPanels() {
     const who = turn === 'w' ? 'White' : 'Black';
     status = who + ' to move' + ((chess.isCheck ? chess.isCheck() : chess.inCheck()) ? ' — check!' : '');
     if (isEngineLike()) sub = turn === humanColour ? 'Your move.' : (mode==='bot'&&activeBot ? activeBot.name+' is thinking…' : '');
-    if (mode === 'friend') sub = turn === humanColour ? 'Your move.' : (premove ? 'Premove queued — right-click or tap elsewhere to cancel.' : 'Waiting for ' + oppDisplayName() + '… You can premove.');
-    if (mode === 'bot' && turn !== humanColour) sub = premove ? 'Premove queued — right-click or tap elsewhere to cancel.' : (activeBot ? activeBot.name + ' is thinking… You can premove.' : sub);
+    if (mode === 'friend') sub = turn === humanColour ? 'Your move.' : (premove ? 'Premove queued (−0.1s) — right-click or tap elsewhere to cancel.' : 'Waiting for ' + oppDisplayName() + '… You can premove.');
+    if (mode === 'bot' && turn !== humanColour) sub = premove ? 'Premove queued (−0.1s) — right-click or tap elsewhere to cancel.' : (activeBot ? activeBot.name + ' is thinking… You can premove.' : sub);
     if (mode === 'local' && lessonNote) sub = lessonNote;
   }
   const statusKey = status + '|' + sub;
@@ -1450,6 +1450,7 @@ function myTurn() {
 
 
 // ---------- Premoves (online friend + Friend Bots only) ----------
+const PREMOVE_COST_MS = 100; // each executed premove costs 0.1s of clock
 function canPremove() {
   return !analysis.active && !editor.active && !gameOver &&
     (mode === 'bot' || (mode === 'friend' && net.connected)) &&
@@ -1484,7 +1485,7 @@ function tryExecutePremove() {
     m.from === pm.from && m.to === pm.to &&
     (!m.promotion || m.promotion === (pm.promotion || 'q')));
   if (!legal) { render(); return; } // opponent move made it illegal: cancel cleanly
-  doMove({ from: pm.from, to: pm.to, promotion: pm.promotion || undefined }, 'local');
+  doMove({ from: pm.from, to: pm.to, promotion: pm.promotion || undefined }, 'local', { premove: true });
 }
 boardEl.addEventListener('contextmenu', e => {
   if (premove || canPremove()) { e.preventDefault(); clearPremove(); }
@@ -1681,7 +1682,7 @@ function openPromo(from, to, isPremove) {
   $('promoOverlay').classList.add('show');
 }
 
-function doMove(moveObj, source) {
+function doMove(moveObj, source, opts) {
   const clocksBefore = { ...clocks };
   let mv;
   try { mv = chess.move(moveObj); } catch (e) { mv = null; }
@@ -1692,8 +1693,15 @@ function doMove(moveObj, source) {
   lessonNote = '';
   lastMove = { from: mv.from, to: mv.to };
   selected = null; legalForSelected = [];
+  let premoveFlag = false;
   if (timeControl > 0) {
-    clocks[mv.color] += increment * 1000;
+    // Executed premove costs 0.1s. Online the host applies this too when
+    // the guest's premove move arrives (msg.premove), so both clocks agree.
+    if (opts && opts.premove) {
+      clocks[mv.color] = Math.max(0, clocks[mv.color] - PREMOVE_COST_MS);
+      premoveFlag = clocks[mv.color] <= 0;
+    }
+    if (!premoveFlag) clocks[mv.color] += increment * 1000;
     clockRunning = moveHistory.length >= 1;
     lastTick = Date.now();
   }
@@ -1702,6 +1710,7 @@ function doMove(moveObj, source) {
 
   if (source === 'local' && mode === 'friend' && net.connected) {
     netSend({ type: 'move', from: mv.from, to: mv.to, promotion: mv.promotion || undefined,
+              premove: !!(opts && opts.premove),
               fen: chess.fen(), clocks: { ...clocks }, sentAt: Date.now() });
   }
   // Host is clock referee: after receiving guest's move, send authoritative clocks.
@@ -1709,6 +1718,7 @@ function doMove(moveObj, source) {
     netSend({ type: 'clock', clocks: { ...clocks } });
   }
   checkGameEnd();
+  if (premoveFlag && !gameOver) onFlag(mv.color); // premove cost emptied the clock
   render();
   queuePreanalysis(chess.fen());
   maybeLiveAnalysis();
@@ -3201,7 +3211,7 @@ function handleNet(msg) {
       break;
     case 'move': {
       const before = chess.fen();
-      const mv = doMove({ from: msg.from, to: msg.to, promotion: msg.promotion }, 'remote');
+      const mv = doMove({ from: msg.from, to: msg.to, promotion: msg.promotion }, 'remote', { premove: !!msg.premove });
       if (!mv) { requestSync(); break; }
       if (msg.clocks && !net.isHost) { clocks = { ...msg.clocks }; lastTick = Date.now(); renderPanels(); }
       if (msg.fen && chess.fen() !== msg.fen) requestSync(); // positions diverged: host re-syncs
@@ -5004,7 +5014,7 @@ window.__museChess = { FRIEND_BOTS, botBookMove, botThinkMs, startBotGame, get a
   classifyMove, winPctFromCp, moveAccuracy, detectOpening, isBookMove, nextReviewIndex, squareFromRect, analysis, startReview, startPlayback, pausePlayback, exploreMove, exploreEngineReply, exploreGo, returnToMainLine, enterAnalysisView, doMove,
   positionKeyFromFen, countRepetitions, drawClaimState, hasMatingMaterial, timeoutResult, runWorkerPool, claimDraw, currentDrawState, loadLessonPosition,
   PUZZLES, puzzle, puzzleAttempt, botCalibration, botPickMove, botBandOf, startPuzzle, loadPuzzle, filteredPuzzles, editor, editorFen, editorFromFen, validateCustomFen, startCustomGame, setMode,
-  get customStartFen(){return customStartFen;}, applyState, sendState, navReview, setReviewView, exitAnalysis, requestUndo, applyUndoPlies, setPremove, clearPremove, tryExecutePremove, canPremove, premoveTargets, get premove(){return premove;}, botPurposeWeight, REVIEW_DEPTH, handleNet, get moveHistory(){return moveHistory;},
+  get customStartFen(){return customStartFen;}, applyState, sendState, navReview, setReviewView, exitAnalysis, requestUndo, applyUndoPlies, setPremove, clearPremove, tryExecutePremove, canPremove, premoveTargets, get premove(){return premove;}, PREMOVE_COST_MS, get clocks(){return clocks;}, botPurposeWeight, REVIEW_DEPTH, handleNet, get moveHistory(){return moveHistory;},
   analysisCache, cachedAnalysis, loadAnalysisCache, queuePreanalysis, queueGamePreanalysis,
   get preQueueLength(){return preQueue.length;}, get gameOver(){return gameOver;}, endGame };
 </script>
