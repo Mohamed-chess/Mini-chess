@@ -28,7 +28,9 @@ Built by Mohamed. Muse is his Jarvis; this is Muse's board.
   actual move frequencies, style biases (capture/check hunger, early queen,
   castling tendency), human think-times sampled from their real game clocks,
   and move quality sampled at rating-calibrated rates (best/good/inaccuracy/
-  mistake/blunder bands vs Stockfish MultiPV) so they play like their set
+  mistake/blunder bands vs Stockfish MultiPV, with a human-like mistake
+  model: plausible errors only — no free queen/rook gifts or mate-in-1
+  handouts) so they play like their set
   Muse rating — Mohamed 650, Pratik 700, Sayed 630, Gurbir 550, ratings set
   by Mohamed. See `bots-analysis.md`.
 - **Custom games** — board editor with piece palette (place/remove/erase),

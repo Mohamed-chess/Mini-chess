@@ -2253,36 +2253,165 @@ function botStyleWeight(bot, mv) {
   return Math.max(0.05, w);
 }
 
+// --- Human-like mistake model -------------------------------------------
+// Real 550-700 players blunder by grabbing poisoned material, checking
+// instead of defending, developing into a tactic, or pushing a pawn and
+// weakening something. They almost never hang a free queen/rook or walk
+// into mate-in-1 for nothing. So error candidates are filtered and
+// weighted by plausibility, not sampled uniformly from a cp-loss band.
+function botMovePlausibility(bot, mv, cpLoss) {
+  // Simulate the move on the live board, inspect, undo. Returns features
+  // used to reject/penalise piece suicides. chess is restored exactly.
+  const pieceVal = CENTI[mv.piece] || 0;
+  const capturedVal = mv.captured ? (CENTI[mv.captured] || 0) : 0;
+  const givesCheck = /[+#]/.test(mv.san || '');
+  const isCastle = !!(mv.flags && (mv.flags.includes('k') || mv.flags.includes('q')));
+  const backRank = mv.color === 'w' ? '1' : '8';
+  const develops = (mv.piece === 'n' || mv.piece === 'b') && mv.from[1] === backRank;
+  const pawnPush = mv.piece === 'p';
+  const central = 'cdef'.includes(mv.to[0]) && '3456'.includes(mv.to[1]);
+
+  chess.move(mv);
+  // Greedy shallow view: material/PST right after the move, mover's POV.
+  // Poisoned captures look good here and bad at depth -- exactly the
+  // human trap profile.
+  const shallowCp = (mv.color === 'w' ? 1 : -1) * evaluate();
+  let allowsMate1 = false, cheapestAttacker = Infinity, attackedByPawn = false;
+  let canRecapture = false;
+  const replies = chess.moves({ verbose: true });
+  for (const r of replies) {
+    if (r.san && r.san.includes('#')) allowsMate1 = true;
+    if (r.to === mv.to && r.captured) {
+      const av = CENTI[r.piece] || 0;
+      if (av < cheapestAttacker) cheapestAttacker = av;
+      if (r.piece === 'p') attackedByPawn = true;
+    }
+  }
+  if (cheapestAttacker !== Infinity) {
+    // Would we get material back on that square after the capture?
+    const cap = replies.filter(r => r.to === mv.to && r.captured)
+      .sort((a, b) => (CENTI[a.piece] || 0) - (CENTI[b.piece] || 0))[0];
+    chess.move(cap);
+    canRecapture = chess.moves({ verbose: true })
+      .some(r => r.to === mv.to && r.captured);
+    chess.undo();
+  }
+  chess.undo();
+
+  // Net material gift if the moved piece is simply taken: what we lose
+  // minus what we grabbed, minus the attacker if we recapture it.
+  let hung = 0;
+  if (cheapestAttacker !== Infinity && pieceVal > capturedVal) {
+    hung = pieceVal - capturedVal - (canRecapture ? cheapestAttacker : 0);
+    if (hung < 0) hung = 0;
+  }
+  const majorGift = hung >= 450;              // free rook/queen territory
+  const minorGift = hung >= 250 && !givesCheck && !capturedVal;
+
+  // Plausibility weight: shallow-greedy + purposeful moves up,
+  // empty-square suicides down.
+  let w = 1;
+  if (capturedVal) w *= 1.6 + capturedVal / 300;   // greedy grab / trap bait
+  if (givesCheck) w *= 1.7;                        // check instead of defend
+  if (isCastle) w *= 1.8;
+  if (develops) w *= 1.5;
+  if (pawnPush) w *= 1.25;
+  if (central) w *= 1.15;
+  if (mv.promotion) w *= 2;
+  if (!capturedVal && !givesCheck && !develops && !pawnPush && !isCastle)
+    w *= 0.45;                                     // aimless piece shuffle
+  if (attackedByPawn && pieceVal >= 300 && !capturedVal && !givesCheck)
+    w *= 0.12;                                     // minor/major into a pawn
+  if (hung >= 200) w *= Math.exp(-(hung - 200) / 130);
+  if (allowsMate1) w *= 0.01;
+  return { shallowCp, hung, majorGift, minorGift, allowsMate1,
+           givesCheck, capturedVal, plausibility: Math.max(0.001, w) };
+}
+
+function botErrorCap(bot, bestCp) {
+  // Hard ceiling on cp loss for an error move, by rating. Blunders live
+  // mostly at 300-450; >500 is rare and >cap never happens.
+  const r = bot.rating || 600;
+  let cap = r <= 560 ? 620 : r <= 640 ? 560 : r <= 670 ? 540 : 500;
+  if (bestCp > 9000) cap = Math.min(cap, 0);       // mate available: take it
+  else if (bestCp > 500) cap = Math.min(cap, 380); // won: don't throw it away
+  else if (bestCp > 250) cap = Math.min(cap, bestCp + 120); // stay >= ~equal
+  else if (bestCp < -600) cap += 120;              // already lost: collapse ok
+  return cap;
+}
+
 function botPickMove(bot, candidates) {
   if (!candidates || !candidates.length) return null;
   const sorted = candidates.slice().sort((a, b) => b.cp - a.cp);
   const bestCp = sorted[0].cp;
   const legal = new Map(chess.moves({ verbose: true })
     .map(m => [m.from + m.to + (m.promotion || ''), m]));
-  const enriched = sorted.map(c => {
+  let enriched = sorted.map(c => {
     const mv = legal.get(c.uci);
-    return { ...c, cpLoss: Math.max(0, bestCp - c.cp), mv,
-             band: botBandOf(Math.max(0, bestCp - c.cp)) };
-  }).filter(c => c.mv);
+    if (!mv) return null;
+    const cpLoss = Math.max(0, bestCp - c.cp);
+    // Only error candidates need the plausibility simulation; best/good
+    // moves by definition are not gifts, and skipping them keeps the
+    // bot reply fast on school hardware.
+    const f = cpLoss > 120 ? botMovePlausibility(bot, mv, cpLoss)
+      : { shallowCp: c.cp, hung: 0, majorGift: false, minorGift: false,
+          allowsMate1: false, givesCheck: /[+#]/.test(mv.san || ''),
+          capturedVal: mv.captured ? CENTI[mv.captured] : 0, plausibility: 1 };
+    return { ...c, cpLoss, mv, band: botBandOf(cpLoss), ...f };
+  }).filter(Boolean);
   if (!enriched.length) return null;
-  // Never hang mate-in-1 for style: if best is mate, blunder band is
-  // capped to moves that still win clearly (cp > 300).
+  const bestShallow = Math.max(...enriched.map(c => c.shallowCp));
+  for (const c of enriched) {
+    c.shallowLoss = Math.max(0, bestShallow - c.shallowCp);
+    // Shallow-engine preference: moves a 1-ply greedy player likes are
+    // the mistakes humans actually make.
+    c.plausibility *= Math.exp(-c.shallowLoss / 260);
+  }
+
+  // Hard safety filters (apply unless every candidate fails them, e.g.
+  // a genuinely lost position where mate/material loss is forced).
+  const cap = botErrorCap(bot, bestCp);
+  const safe = enriched.filter(c =>
+    !c.allowsMate1 && !c.majorGift && c.cp > -9000 &&
+    (c.cpLoss <= cap || c.band === 'best'));
+  if (safe.length) enriched = safe;
+  // In a won position, errors must not flip the result: keep cp >= -120
+  // for any non-best pick when best is clearly winning.
+  if (bestCp > 250) {
+    const keep = enriched.filter(c => c.band === 'best' || c.cp >= -120);
+    if (keep.length) enriched = keep;
+  }
+
+  // Band rates: keep best/great rate, shift some blunder mass into
+  // mistake/inaccuracy -- same overall strength, human-sized errors.
   const rates = botCalibration(bot.rating);
+  rates.mistake += rates.blunder * 0.45 + rates.good * 0.07;
+  rates.inaccuracy += rates.good * 0.05;
+  rates.good *= 0.88;
+  rates.blunder *= 0.55;
   const bands = ['best', 'good', 'inaccuracy', 'mistake', 'blunder'];
   let roll = Math.random() * 100, target = 'good';
   for (const b of bands) { if (roll < rates[b]) { target = b; break; } roll -= rates[b]; }
+
   let pool = enriched.filter(c => c.band === target);
-  if (!pool.length) { // nearest non-empty band
+  if (!pool.length) {
+    // Fall to a BETTER band first -- never escalate to a worse error
+    // just because the target band had no plausible candidate.
     const ti = bands.indexOf(target);
-    for (let d = 1; d < bands.length && !pool.length; d++) {
-      pool = enriched.filter(c => c.band === bands[ti - d]);
-      if (!pool.length) pool = enriched.filter(c => c.band === bands[ti + d]);
-    }
+    for (let d = 1; d < bands.length && !pool.length; d++)
+      if (ti - d >= 0) pool = enriched.filter(c => c.band === bands[ti - d]);
+    for (let d = 1; d < bands.length && !pool.length; d++)
+      if (ti + d < bands.length) pool = enriched.filter(c => c.band === bands[ti + d]);
   }
   if (!pool.length) pool = enriched;
-  // Weighted pick within band: style bias, slight preference for the
-  // better moves in the band.
-  const weights = pool.map(c => botStyleWeight(bot, c.mv) *
+  // Minor-piece gifts only survive if the move had a point (check/grab
+  // already exempted in minorGift); otherwise drop them from error pools.
+  if (target === 'mistake' || target === 'blunder') {
+    const noGift = pool.filter(c => !c.minorGift);
+    if (noGift.length) pool = noGift;
+  }
+  const weights = pool.map(c => botStyleWeight(bot, c.mv) * c.plausibility *
+    Math.exp(-Math.max(0, c.cpLoss - 150) / 170) *
     (1 + Math.max(0, 120 - c.cpLoss) / 240));
   let total = weights.reduce((a, x) => a + x, 0), r = Math.random() * total;
   for (let i = 0; i < pool.length; i++) { r -= weights[i]; if (r <= 0) return pool[i].uci; }
@@ -2311,7 +2440,7 @@ async function botMove(bot) {
         // Full-skill MultiPV for honest candidate scores; the bot's
         // rating comes from band sampling, not engine weakening.
         sfHandle.send('setoption name Skill Level value 20');
-        sfHandle.send('setoption name MultiPV value 8');
+        sfHandle.send('setoption name MultiPV value 12');
         sfHandle.send('position fen ' + fen);
         const wait = sfHandle.wait(line => line.startsWith('bestmove'), 9000);
         sfHandle.send('go depth ' + bot.depth + ' movetime 500');
@@ -2330,7 +2459,7 @@ async function botMove(bot) {
   const candidates = [];
   for (const m of orderedMoves()) {
     chess.move(m);
-    const s = -negamax(1, -Infinity, Infinity, 1);
+    const s = -negamax(2, -Infinity, Infinity, 1);
     chess.undo();
     candidates.push({ uci: m.from + m.to + (m.promotion || ''), cp: s });
   }
