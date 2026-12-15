@@ -129,8 +129,13 @@ Hit **Review game** any time (or on the game-over screen). Stockfish analyses
 every position in your browser **in parallel**: up to 4 Stockfish 19 Lite
 workers share the positions at one **fixed depth 14, never time-based**, so
 re-running a review on the same game gives identical classifications and
-accuracy. Evals are cached by position + engine + exact depth, classifications
-are computed once from those stored evals, and the board badge, move list,
+accuracy. Evals are cached by position + engine + exact depth — in memory and
+in `localStorage`, so re-reviewing a game (even after reloading the page) is
+instant and identical, and repeated positions are analysed only once.
+Positions are also pre-analysed in the background during bot/local/engine
+games, and for online friend games analysis starts the moment the game ends
+(never during live play — fair play), so review is fast there too.
+Classifications are computed once from those stored evals, and the board badge, move list,
 summary counts and accuracy all read that single result — they cannot
 disagree. Terminal positions need no engine time. The board follows
 the analysis position-by-position, and when the

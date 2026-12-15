@@ -1710,6 +1710,7 @@ function doMove(moveObj, source) {
   }
   checkGameEnd();
   render();
+  queuePreanalysis(chess.fen());
   maybeLiveAnalysis();
   if (!gameOver && premove && chess.turn() === humanColour &&
       (mode === 'bot' || mode === 'friend')) {
@@ -1724,7 +1725,11 @@ function doMove(moveObj, source) {
 
 function endGame(text, notify, meta) {
   if (gameOver) return;
-  gameOver = true; resultText = text; clockRunning = false;
+  gameOver = true;
+  // Online games: analysis starts now the game is finished (never during
+  // live play), so Game Review is fast. Bot/local/engine already queued
+  // positions as they occurred; this catches any stragglers.
+  setTimeout(queueGamePreanalysis, 0); resultText = text; clockRunning = false;
   resultCode = (meta && meta.code) || resultCode || '';
   resultReason = (meta && meta.reason) || resultReason || '';
   selected = null; legalForSelected = [];
@@ -1876,6 +1881,7 @@ function resetGame(keepNet) {
   $('resultOverlay').classList.remove('show');
   if (!keepNet) {  }
   render();
+  if (preanalysisArmed) queuePreanalysis(chess.fen());
   if (customStartFen && checkGameEnd()) return;
   if (isEngineLike() && chess.turn() !== humanColour) scheduleEngine();
 }
@@ -2240,14 +2246,69 @@ function terminalResult(fen, source) {
   return null;
 }
 const REVIEW_DEPTH = 14; // one fixed depth for every review/explore position
+/* Persistent eval cache: same key (position + engine + exact depth), so a
+   cached result is by construction the identical depth-14 result a fresh
+   search would return. Survives reloads, making re-review instant. */
+const ANALYSIS_CACHE_LS = 'muse-chess-analysis-cache-v1';
+const ANALYSIS_CACHE_MAX = 1500;
+let analysisCacheLoaded = false, analysisCacheSaveTimer = null;
+function validCachedResult(r) {
+  return r && typeof r.source === 'string' && typeof r.depth === 'number' &&
+    (r.cpWhite == null || isFinite(r.cpWhite)) &&
+    (r.mateWhite == null || isFinite(r.mateWhite)) &&
+    (r.secondCpWhite == null || isFinite(r.secondCpWhite)) &&
+    (r.secondMateWhite == null || isFinite(r.secondMateWhite)) &&
+    Array.isArray(r.pvUci);
+}
+function loadAnalysisCache() {
+  if (analysisCacheLoaded) return;
+  analysisCacheLoaded = true;
+  try {
+    const obj = JSON.parse(localStorage.getItem(ANALYSIS_CACHE_LS) || '{}');
+    for (const [k, r] of Object.entries(obj))
+      if (validCachedResult(r)) analysisCache.set(k, r);
+  } catch (e) {}
+}
+function saveAnalysisCacheSoon() {
+  if (analysisCacheSaveTimer) return;
+  analysisCacheSaveTimer = setTimeout(() => {
+    analysisCacheSaveTimer = null;
+    try {
+      while (analysisCache.size > ANALYSIS_CACHE_MAX)
+        analysisCache.delete(analysisCache.keys().next().value);
+      localStorage.setItem(ANALYSIS_CACHE_LS,
+        JSON.stringify(Object.fromEntries(analysisCache)));
+    } catch (e) {
+      // Quota: drop the oldest half and retry once.
+      try {
+        const keys = [...analysisCache.keys()];
+        for (const k of keys.slice(0, Math.floor(keys.length / 2)))
+          analysisCache.delete(k);
+        localStorage.setItem(ANALYSIS_CACHE_LS,
+          JSON.stringify(Object.fromEntries(analysisCache)));
+      } catch (e2) {}
+    }
+  }, 400);
+}
+function storeAnalysis(key, r) {
+  analysisCache.set(key, r);
+  while (analysisCache.size > ANALYSIS_CACHE_MAX)
+    analysisCache.delete(analysisCache.keys().next().value);
+  saveAnalysisCacheSoon();
+}
 function analysisCacheKey(fen, label, depth) {
   // Position + engine + EXACT depth: a deeper/shallower cached eval must
   // never leak into a review and change classifications between runs.
   return fen.split(' ').slice(0, 4).join(' ') + '|' + label + '|d' + (depth || 0);
 }
 function cachedAnalysis(fen, depth, label) {
+  loadAnalysisCache();
   const r = analysisCache.get(analysisCacheKey(fen, label, depth));
-  return r && (r.depth === depth || r.depth === 0) ? r : null;
+  // Terminal results are exact (depth 0); the built-in engine's fixed
+  // search reports its own depth but is deterministic, so its cached
+  // result is identical to recomputing it.
+  return r && (r.depth === depth || r.depth === 0 ||
+    r.source === 'built-in Muse engine') ? r : null;
 }
 async function analyseFenWith(handle, fen, depth, movetime, forceDeep) {
   const label = handle ? handle.label : 'built-in Muse engine';
@@ -2263,7 +2324,7 @@ async function analyseFenWith(handle, fen, depth, movetime, forceDeep) {
   }
   // Store under the requested depth (terminal results depth 0 under it too,
   // they are exact). Built-in fallback is deterministic by construction.
-  analysisCache.set(analysisCacheKey(fen, r.source, depth), r);
+  storeAnalysis(analysisCacheKey(fen, r.source, depth), r);
   return r;
 }
 
@@ -2294,6 +2355,82 @@ function builtInAnalyse(fen) {
 async function analyseFen(fen, depth, movetime, forceDeep) {
   const ok = await initStockfish();
   return analyseFenWith(ok ? sfHandle : null, fen, depth, movetime, forceDeep);
+}
+
+/* Incremental pre-analysis: positions are analysed at the same fixed
+   REVIEW_DEPTH in the background while a bot/local/engine game is played,
+   so Game Review afterwards is mostly cache hits. NEVER during a live
+   online friend game (fair play); for online games the queue only starts
+   once the game has finished, so review is fast then too. One dedicated
+   worker, paused while the playing engine/bot is thinking. */
+const preQueue = [], preQueued = new Set();
+let preHandle = null, preHandlePromise = null, preRunning = false, preTimer = null;
+let preanalysisArmed = false; // set once the user starts a game (not on page load)
+function preanalysisAllowed() {
+  if (analysis.active || analysis.reviewing || editor.active) return false;
+  if (mode === 'bot' || mode === 'local' || mode === 'engine') return true;
+  if (mode === 'friend') return gameOver; // online: only after the finish
+  return false;
+}
+function queuePreanalysis(fen) {
+  if (!fen || !preanalysisAllowed()) return;
+  const key = fen.split(' ').slice(0, 4).join(' ');
+  if (preQueued.has(key)) return;
+  loadAnalysisCache();
+  for (const label of ['Stockfish 19 Lite', 'Stockfish 10', 'built-in Muse engine'])
+    if (cachedAnalysis(fen, REVIEW_DEPTH, label)) return;
+  preQueued.add(key);
+  preQueue.push(fen);
+  schedulePreanalysis();
+}
+function queueGamePreanalysis() {
+  // Whole game (used the moment an online game ends, and harmless elsewhere).
+  if (moveHistory.length) queuePreanalysis(moveHistory[0].before);
+  for (const m of moveHistory) queuePreanalysis(m.after);
+}
+function schedulePreanalysis() {
+  if (preRunning || preTimer || !preQueue.length) return;
+  preTimer = setTimeout(() => { preTimer = null; runPreanalysis(); }, 600);
+}
+async function ensurePreHandle() {
+  if (preHandle) return preHandle;
+  if (preHandlePromise) return preHandlePromise;
+  preHandlePromise = (async () => {
+    const ok = await initStockfish();
+    if (!ok) return null;
+    const engine = SF_ENGINES.find(e => e.label === sfLabel) || SF_ENGINES[0];
+    const worker = await tryStockfishEngine(engine);
+    if (worker) preHandle = makeSfHandle(worker, engine.label, 16);
+    return preHandle;
+  })();
+  try { return await preHandlePromise; }
+  finally { preHandlePromise = null; }
+}
+async function runPreanalysis() {
+  if (preRunning) return;
+  if (!preQueue.length || !preanalysisAllowed() || engineThinking ||
+      document.hidden) { schedulePreanalysisRetry(); return; }
+  preRunning = true;
+  try {
+    const fen = preQueue[0];
+    const handle = await ensurePreHandle();
+    if (!preanalysisAllowed() || analysis.reviewing) return;
+    await analyseFenWith(handle, fen, REVIEW_DEPTH, 0, false);
+    preQueue.shift();
+    preQueued.delete(fen.split(' ').slice(0, 4).join(' '));
+  } catch (e) {
+    preQueue.shift();
+  } finally {
+    preRunning = false;
+    if (preQueue.length) schedulePreanalysis();
+  }
+}
+function schedulePreanalysisRetry() {
+  if (!preQueue.length || preTimer) return;
+  preTimer = setTimeout(() => { preTimer = null; runPreanalysis(); }, 1500);
+}
+function clearPreanalysis() {
+  preQueue.length = 0; preQueued.clear();
 }
 function updateEngineLabel() {
   const pill = $('enginePill'), note = $('engineNote');
@@ -3711,36 +3848,74 @@ async function startReview() {
   // hash (see makeSfHandle), so lane assignment cannot change results.
   // Classes/accuracy/badge/stats are then computed ONCE from these stored
   // results in computeClasses() -- identical on every re-run.
-  const pool = await ensureAnalysisPool();
+  // Fast path: if every position is already in the persistent cache under
+  // one engine, reuse those exact depth-14 results and skip loading
+  // Stockfish entirely -- re-review is instant and identical. This applies
+  // to online games too (their positions were queued at game end).
+  loadAnalysisCache();
+  clearPreanalysis();
+  let cachedAll = null;
+  for (const label of ['Stockfish 19 Lite', 'Stockfish 10', 'built-in Muse engine']) {
+    const rs = analysis.fens.map(f => cachedAnalysis(f, REVIEW_DEPTH, label));
+    if (rs.every(Boolean)) { cachedAll = rs; break; }
+  }
+  const pool = cachedAll ? [] : await ensureAnalysisPool();
   const lanes = Math.max(1, pool.length);
   const startedAt = Date.now();
-  let lastBoardPaint = 0;
+  let lastBoardPaint = 0, etaDone = 0, etaTotal = total;
   const paintProgress = (done, label) => {
     $('reviewProgress').style.width = Math.round(done / total * 100) + '%';
     const elapsed = (Date.now() - startedAt) / 1000;
-    const eta = done > 0 && done < total ? Math.max(1, Math.round(elapsed / done * (total - done))) : 0;
+    const eta = etaDone > 0 && etaDone < etaTotal
+      ? Math.max(1, Math.round(elapsed / etaDone * (etaTotal - etaDone))) : 0;
     $('reviewProgressText').textContent = label + ' ' + done + ' of ' + total +
       (eta ? ' \u00b7 ~' + eta + 's left' : '') +
       (lanes > 1 ? ' \u00b7 ' + lanes + ' engine workers' : '');
   };
   paintProgress(0, 'Analysing position');
-  const items = analysis.fens.map((fen, i) => ({ fen, i }));
-  await runWorkerPool(items, lanes, async (item, lane) => {
-    const r = await analyseFenWith(pool[lane] || null, item.fen, REVIEW_DEPTH, 0, false);
-    analysis.results[item.i] = r;
-    return r;
-  }, (done, _total, item) => {
-    paintProgress(done, 'Analysing position');
-    const now = Date.now();
-    if (now - lastBoardPaint > 180 || done === total) {
-      lastBoardPaint = now;
-      analysis.viewIndex = item.i; render(); updatePlaybackUI();
-    }
-    const r = analysis.results[item.i];
-    if (r) $('analysisEngineNote').textContent =
-      'Free analysis by ' + r.source + ' in your browser \u2014 no account, no paywall. ' +
-      'Fixed depth ' + REVIEW_DEPTH + ' for every position, so re-running gives identical results.';
-  }, () => analysis.cancel);
+  if (cachedAll) {
+    analysis.results = cachedAll;
+    etaDone = etaTotal = total;
+    paintProgress(total, 'Analysed position (cached)');
+    const r0 = cachedAll[0];
+    if (r0) $('analysisEngineNote').textContent =
+      'Free analysis by ' + r0.source + ' in your browser \u2014 no account, no paywall. ' +
+      'Fixed depth ' + REVIEW_DEPTH + ' for every position, so re-running gives identical results. ' +
+      'Positions were cached from earlier analysis, so this review was instant.';
+  } else {
+    // Dedupe repeated positions (repetitions/transpositions): analyse each
+    // unique position once, share the identical result. Progress counts
+    // positions, ETA counts only uncached unique positions.
+    const byPos = new Map();
+    analysis.fens.forEach((fen, i) => {
+      const k = fen.split(' ').slice(0, 4).join(' ');
+      if (!byPos.has(k)) byPos.set(k, { fen, indices: [] });
+      byPos.get(k).indices.push(i);
+    });
+    const items = [...byPos.values()];
+    const poolLabel = pool.length ? pool[0].label : 'built-in Muse engine';
+    etaTotal = items.filter(it => !cachedAnalysis(it.fen, REVIEW_DEPTH, poolLabel)).length;
+    let donePositions = 0;
+    await runWorkerPool(items, lanes, async (item, lane) => {
+      const wasCached = !!cachedAnalysis(item.fen, REVIEW_DEPTH, poolLabel);
+      const r = await analyseFenWith(pool[lane] || null, item.fen, REVIEW_DEPTH, 0, false);
+      for (const i of item.indices) analysis.results[i] = r;
+      donePositions += item.indices.length;
+      if (!wasCached) etaDone++;
+      return r;
+    }, (_done, _total, item) => {
+      paintProgress(donePositions, 'Analysing position');
+      const now = Date.now();
+      if (now - lastBoardPaint > 180 || donePositions === total) {
+        lastBoardPaint = now;
+        analysis.viewIndex = item.indices[0]; render(); updatePlaybackUI();
+      }
+      const r = analysis.results[item.indices[0]];
+      if (r) $('analysisEngineNote').textContent =
+        'Free analysis by ' + r.source + ' in your browser \u2014 no account, no paywall. ' +
+        'Fixed depth ' + REVIEW_DEPTH + ' for every position, so re-running gives identical results.';
+    }, () => analysis.cancel);
+  }
   if (analysis.cancel || analysis.results.filter(Boolean).length < total) {
     analysis.reviewing = false;
     $('cancelReviewBtn').classList.add('hidden');
@@ -4462,6 +4637,7 @@ function initCustomPuzzles() {
 function setMode(newMode, opts) {
   const keepCustom = !!(opts && opts.keepCustom);
   mode = newMode;
+  preanalysisArmed = true; clearPreanalysis();
   if (!keepCustom && mode !== 'custom') customStartFen = null;
   editor.active = mode === 'custom';
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.mode === mode));
@@ -4828,7 +5004,9 @@ window.__museChess = { FRIEND_BOTS, botBookMove, botThinkMs, startBotGame, get a
   classifyMove, winPctFromCp, moveAccuracy, detectOpening, isBookMove, nextReviewIndex, squareFromRect, analysis, startReview, startPlayback, pausePlayback, exploreMove, exploreEngineReply, exploreGo, returnToMainLine, enterAnalysisView, doMove,
   positionKeyFromFen, countRepetitions, drawClaimState, hasMatingMaterial, timeoutResult, runWorkerPool, claimDraw, currentDrawState, loadLessonPosition,
   PUZZLES, puzzle, puzzleAttempt, botCalibration, botPickMove, botBandOf, startPuzzle, loadPuzzle, filteredPuzzles, editor, editorFen, editorFromFen, validateCustomFen, startCustomGame, setMode,
-  get customStartFen(){return customStartFen;}, applyState, sendState, navReview, setReviewView, exitAnalysis, requestUndo, applyUndoPlies, setPremove, clearPremove, tryExecutePremove, canPremove, premoveTargets, get premove(){return premove;}, botPurposeWeight, REVIEW_DEPTH, handleNet, get moveHistory(){return moveHistory;} };
+  get customStartFen(){return customStartFen;}, applyState, sendState, navReview, setReviewView, exitAnalysis, requestUndo, applyUndoPlies, setPremove, clearPremove, tryExecutePremove, canPremove, premoveTargets, get premove(){return premove;}, botPurposeWeight, REVIEW_DEPTH, handleNet, get moveHistory(){return moveHistory;},
+  analysisCache, cachedAnalysis, loadAnalysisCache, queuePreanalysis, queueGamePreanalysis,
+  get preQueueLength(){return preQueue.length;}, get gameOver(){return gameOver;}, endGame };
 </script>
 </body>
 </html>
