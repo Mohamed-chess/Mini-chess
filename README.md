@@ -23,8 +23,8 @@ Built by Mohamed. Muse is his Jarvis; this is Muse's board.
 - **Play vs Engine** — five levels from Beginner (~600) to Master (2200+),
   play as White, Black or Random.
 - **Local 2-player** — same device, pass and play, with a Flip button.
-- **Friend Bots** — Sayed, Pratik, Mohamed and Gurbir, built from every
-  public Chess.com game on both their accounts pooled: opening book from
+- **Friend Bots** — Sayed, Pratik, Mohamed, Gurbir and Craig, built from every
+  public Chess.com game on their accounts pooled: opening book from
   actual move frequencies, style biases (capture/check hunger, early queen,
   castling tendency), human think-times sampled from their real game clocks,
   and move quality sampled at rating-calibrated rates (best/good/inaccuracy/
@@ -33,8 +33,7 @@ Built by Mohamed. Muse is his Jarvis; this is Muse's board.
   handouts; purposeful play weighted by each person's pooled style —
   development, castling/defence, punishing hanging pieces, endgame
   conversion, avoiding repetition when winning) so they play like their set
-  Muse rating — Mohamed 650, Pratik 700, Sayed 630, Gurbir 600, ratings set
-  by Mohamed. See `bots-analysis.md`.
+  Muse rating — Mohamed 650, Pratik 700, Sayed 630, Gurbir 600 (ratings set by Mohamed); Craig 287 from all-games performance + 10% buffer. See `bots-analysis.md`.
 - **Custom games** — board editor with piece palette (place/remove/erase),
   fun presets (5 Queens vs normal, Queen army, Knight army, Pawns only,
   Kings only), side to move, castling rights, en passant, FEN import/export
