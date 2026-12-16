@@ -33,7 +33,7 @@ Built by Mohamed. Muse is his Jarvis; this is Muse's board.
   handouts; purposeful play weighted by each person's pooled style —
   development, castling/defence, punishing hanging pieces, endgame
   conversion, avoiding repetition when winning) so they play like their set
-  Muse rating — Mohamed 650, Pratik 700, Sayed 630, Gurbir 600 (ratings set by Mohamed); Craig 287 from all-games performance + 10% buffer. See `bots-analysis.md`.
+  Muse rating — Mohamed 650, Pratik 700, Sayed 630, Gurbir 600, Craig 490 (ratings set by Mohamed; Craig's calculated all-games performance + 10% was 287). See `bots-analysis.md`.
 - **Custom games** — board editor with piece palette (place/remove/erase),
   fun presets (5 Queens vs normal, Queen army, Knight army, Pawns only,
   Kings only), side to move, castling rights, en passant, FEN import/export
