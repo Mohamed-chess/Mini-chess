@@ -126,10 +126,16 @@ description describe the educational purpose accurately:
 ## Game Review & analysis (free, open source)
 
 Hit **Review game** any time (or on the game-over screen). Stockfish analyses
-every position in your browser **in parallel**: up to 4 Stockfish 19 Lite
-workers share the positions at one **fixed depth 14, never time-based**, so
-re-running a review on the same game gives identical classifications and
-accuracy. Evals are cached by position + engine + exact depth — in memory and
+every position in your browser **in parallel**: a small pool of Stockfish 19
+Lite workers (2 on touch/weak devices such as school iPads, 3 on desktop,
+reusing the main engine worker) shares the positions at one **fixed depth
+per device (11 weak/touch, 13 desktop), never time-based**, so re-running a
+review on the same device gives identical classifications and accuracy.
+Review opens with visible progress immediately; if Stockfish is blocked by
+the network it times out within ~6s total and the built-in engine (fast
+internal move generation, exact best/second-best) analyses instead, and a
+hung engine worker is abandoned after a few seconds rather than freezing
+the review. Evals are cached by position + engine + exact depth — in memory and
 in `localStorage`, so re-reviewing a game (even after reloading the page) is
 instant and identical, and repeated positions are analysed only once.
 Positions are also pre-analysed in the background during bot/local/engine
@@ -172,7 +178,7 @@ assets, logos or text):
 - **Interactive exploration**: in review, play a different move on the board
   at any position to start a variation — no cap on depth (50+ moves fine).
   Play both sides yourself or tap **Engine reply**; every explored move is
-  analysed (fixed depth 14, serial queue, position-keyed eval cache) and gets the
+  analysed (same fixed per-device depth, serial queue, position-keyed eval cache) and gets the
   same classification icon/badge, explanation, eval and best-move arrow as
   game moves. Back/Forward (or ←/→) step through the variation, the
   variation move list is clickable, branching truncates the old future, and

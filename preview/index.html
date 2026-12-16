@@ -883,7 +883,7 @@
           <div class="tech-list">
             <div class="tech"><b>HTML, CSS and JavaScript</b><p>The interface, responsive desktop-first layout, board rendering, drag-and-drop pieces, clocks, chat, lessons and Game Review display. The 64 board squares are built once and only changed squares repaint, keeping dragging smooth.</p></div>
             <div class="tech"><b>chess.js</b><p>An open-source JavaScript chess library used for legal move generation, check/checkmate/stalemate detection, algebraic notation, FEN positions and PGN. The site adds FIDE draw-claim logic for threefold repetition, the fifty-move rule, fivefold repetition and the 75-move rule.</p></div>
-            <div class="tech"><b>Stockfish 19 Lite WebAssembly</b><p>The open-source Stockfish engine compiled to WebAssembly so it can analyse positions locally in the browser. Game Review distributes positions across up to four engine workers in parallel, caches results, and classifies moves by win-percentage loss.</p></div>
+            <div class="tech"><b>Stockfish 19 Lite WebAssembly</b><p>The open-source Stockfish engine compiled to WebAssembly so it can analyse positions locally in the browser. Game Review distributes positions across a small pool of engine workers in parallel (fewer on touch devices, so school iPads stay responsive), caches results, and classifies moves by win-percentage loss. If Stockfish is blocked on the network, it gives up quickly and the built-in engine analyses instead, with progress shown from the first tap.</p></div>
             <div class="tech"><b>Realtime messaging relay</b><p>Friend games send tiny JSON messages (moves, clocks, chat) through Metered Realtime Messaging over one secure WebSocket per player. No direct device-to-device connection is needed, so strict school and mobile networks cannot block it the way they block peer-to-peer. The host validates draw claims and acts as clock referee so both screens agree.</p></div>
             <div class="tech"><b>GitHub Pages</b><p>Free static hosting. Because the site is one HTML file plus a README, it can be opened from any device with the public link and does not need a database or paid server.</p></div>
           </div>
@@ -1972,6 +1972,32 @@ function evaluateFor(c) { // centipawns, White perspective
 }
 function evaluate() { return evaluateFor(chess); }
 
+/* Search-only fast path: chess.js moves({verbose:true}) builds SAN for
+   every move (~24x slower than its internal generator, measured). The
+   bundled chess.js 1.4.0 is pinned inline, so its internal _moves/
+   _makeMove/_undoMove/_board are stable here; every use falls back to
+   the public API if they are absent. Live-game moves still go through
+   the public API -- this is only for built-in engine search. */
+function fastMoves(c) {
+  if (!c._moves) return null;
+  return c._moves({ legal: true }).sort((a, b) =>
+    ((b.captured ? CENTI[b.captured] : 0) + (b.promotion ? 800 : 0)) -
+    ((a.captured ? CENTI[a.captured] : 0) + (a.promotion ? 800 : 0)));
+}
+function square88(sq) { return 'abcdefgh'[sq & 15] + (8 - (sq >> 4)); }
+function evaluateFast(c) {
+  if (!c._board) return evaluateFor(c);
+  let score = 0;
+  for (let sq = 0; sq < 128; sq++) {
+    if (sq & 0x88) { sq += 7; continue; }
+    const piece = c._board[sq]; if (!piece) continue;
+    const row = sq >> 4, file = sq & 15;
+    const idx = piece.color === 'w' ? row * 8 + file : (7 - row) * 8 + file;
+    const v = CENTI[piece.type] + PST[piece.type][idx];
+    score += piece.color === 'w' ? v : -v;
+  }
+  return score;
+}
 function orderedMovesFor(c) {
   return c.moves({ verbose: true }).sort((a, b) =>
     ((b.captured ? CENTI[b.captured] : 0) + (b.promotion ? 800 : 0)) -
@@ -1979,17 +2005,23 @@ function orderedMovesFor(c) {
 }
 
 function negamaxFor(c, depth, alpha, beta, ply) {
-  if (c.isCheckmate()) return -100000 + ply;
-  if (c.isDraw() || c.isStalemate() || c.isInsufficientMaterial()) return 0;
+  // Fast node test: generate moves ONCE. The old version called
+  // isCheckmate()+isDraw()+isStalemate()+isInsufficientMaterial() at every
+  // node (each re-scans the board/history in chess.js), which made the
+  // built-in fallback take ~1-2s per review position on a school iPad.
   if (depth === 0) {
-    const e = evaluateFor(c);
+    const e = evaluateFast(c);
     return c.turn() === 'w' ? e : -e;
   }
+  const fast = fastMoves(c);
+  const moves = fast || orderedMovesFor(c);
+  if (!moves.length)
+    return (c.isCheck ? c.isCheck() : c.inCheck()) ? -100000 + ply : 0;
   let best = -Infinity;
-  for (const m of orderedMovesFor(c)) {
-    c.move(m);
+  for (const m of moves) {
+    if (fast) c._makeMove(m); else c.move(m);
     const s = -negamaxFor(c, depth - 1, -beta, -alpha, ply + 1);
-    c.undo();
+    if (fast) c._undoMove(); else c.undo();
     if (s > best) best = s;
     if (best > alpha) alpha = best;
     if (alpha >= beta) break;
@@ -2029,6 +2061,10 @@ function builtInMove(level) {
    browser build; it is still vastly stronger than Stockfish 10 (pre-NNUE).
    Fallback chain: SF19 Lite (unpkg) -> Stockfish 10 asm.js (cdnjs) ->
    built-in engine. The UI label always names what actually loaded.
+   Load timeouts are SHORT (3.5s + 2.5s max): on a school network that
+   blocks unpkg/cdnjs the importScripts() can hang instead of erroring,
+   and the old 8s+6s wait made Game Review look broken/frozen before the
+   built-in fallback ever started.
    Worker bootstrap: cross-origin Workers are blocked, so wrap in a Blob
    worker; SF19 reads its wasm URL from self.location.hash, so the Blob
    URL carries '#<wasm-url>'. Verified 2026-12-13: both unpkg files 200,
@@ -2039,18 +2075,30 @@ const SF_ENGINES = [
   { label: 'Stockfish 19 Lite',
     js: 'https://unpkg.com/stockfish@19.0.2/bin/stockfish-19-lite-single.js',
     wasm: 'https://unpkg.com/stockfish@19.0.2/bin/stockfish-19-lite-single.wasm',
-    timeout: 8000 },
+    timeout: 3500 },
   { label: 'Stockfish 10',
     js: 'https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.0/stockfish.js',
-    wasm: null, timeout: 6000 }
+    wasm: null, timeout: 2500 }
 ];
 let sfHandle = null, sfState = 'unknown', sfLabel = 'Stockfish'; // unknown | loading | ready | failed
+// Weak/touch devices (school iPad, phones): fewer WASM workers (memory),
+// shallower fixed review depth. Chosen ONCE per device, so re-running a
+// review on the same device is still deterministic/identical; the cache
+// key includes the depth, so results never mix across depths.
+const WEAK_DEVICE = (() => {
+  try {
+    const touch = (navigator.maxTouchPoints || 0) > 0;
+    const cores = navigator.hardwareConcurrency || 4;
+    const mem = navigator.deviceMemory || 8;
+    return (touch && cores <= 6) || cores <= 4 || mem <= 4;
+  } catch (e) { return false; }
+})();
 let sfQueue = Promise.resolve();
 let analysisPool = null;        // extra Stockfish workers for parallel Game Review
 let analysisPoolPromise = null;
 
 function makeSfHandle(worker, label, hashMb) {
-  const h = { worker, label, waiters: [], listeners: [], queue: Promise.resolve() };
+  const h = { worker, label, waiters: [], listeners: [], queue: Promise.resolve(), dead: false };
   h.enqueue = fn => { const run = h.queue.then(fn, fn); h.queue = run.catch(() => {}); return run; };
   h.send = cmd => { try { worker.postMessage(cmd); } catch (e) {} };
   h.wait = (match, timeoutMs) => new Promise((resolve, reject) => {
@@ -2099,7 +2147,12 @@ function makeSfHandle(worker, label, hashMb) {
         try { h.send('setoption name Clear Hash'); } catch (e) {}
       }
       h.send('position fen ' + fen);
-      const wait = h.wait(line => line.startsWith('bestmove'), (movetime || 0) + 30000);
+      // Watchdog: fixed-depth review searches get seconds, not 30s. A
+      // hung/slow worker must fall back to the built-in engine for this
+      // position (and be marked dead so later positions don't each hang),
+      // never freeze the whole review.
+      const wait = h.wait(line => line.startsWith('bestmove'),
+        movetime ? movetime + 8000 : (WEAK_DEVICE ? 5000 : 7000));
       // Review: fixed depth only, NO movetime cap (time caps made the same
       // game classify differently on re-runs / slower devices).
       h.send(deterministic ? 'go depth ' + depth
@@ -2112,13 +2165,15 @@ function makeSfHandle(worker, label, hashMb) {
         mateWhite: l.mate == null ? null : (turn === 'w' ? l.mate : -l.mate)
       };
       const first = conv(lines[1]), second = conv(lines[2]);
-      if (!first || (first.cpWhite == null && first.mateWhite == null)) return null;
+      if (!first || (first.cpWhite == null && first.mateWhite == null)) { h.dead = true; return null; }
       return { source: h.label, depth: first.depth || depth,
         cpWhite: first.cpWhite, mateWhite: first.mateWhite,
         bestUci: (bestUci && bestUci !== '(none)') ? bestUci : (first.pv && first.pv[0]),
         pvUci: first.pv || [], secondCpWhite: second ? second.cpWhite : null,
         secondMateWhite: second ? second.mateWhite : null };
     } catch (e) {
+      h.dead = true; // timed out: don't let every later position hang too
+      h.stop();
       return null;
     } finally {
       h.listeners = h.listeners.filter(f => f !== listener);
@@ -2126,7 +2181,7 @@ function makeSfHandle(worker, label, hashMb) {
   });
   return h;
 }
-function tryStockfishEngine(engine) {
+function tryStockfishEngine(engine, timeoutMs) {
   return new Promise(resolve => {
     let worker = null, settled = false;
     const done = ok => {
@@ -2135,7 +2190,7 @@ function tryStockfishEngine(engine) {
       if (!ok && worker) { try { worker.terminate(); } catch (e) {} }
       resolve(ok ? worker : null);
     };
-    const timer = setTimeout(() => done(false), engine.timeout);
+    const timer = setTimeout(() => done(false), timeoutMs || engine.timeout);
     try {
       const blob = new Blob(["importScripts('" + engine.js + "');"], { type: 'application/javascript' });
       const url = URL.createObjectURL(blob) + (engine.wasm ? '#' + encodeURIComponent(engine.wasm) : '');
@@ -2180,7 +2235,7 @@ const LEVELS = {
 
 async function stockfishMove(level) {
   const ok = await initStockfish();
-  if (!ok) return null;
+  if (!ok || !sfHandle || sfHandle.dead) return null;
   const cfg = LEVELS[level];
   const fen = chess.fen();
   return sfHandle.enqueue(async () => {
@@ -2209,13 +2264,18 @@ async function ensureAnalysisPool() {
     if (!ok || !sfHandle) { analysisPool = []; return analysisPool; }
     const engine = SF_ENGINES.find(e => e.label === sfLabel) || SF_ENGINES[0];
     const cores = navigator.hardwareConcurrency || 4;
+    // Cap total WASM workers and REUSE the main handle as one lane. The old
+    // code spawned `wanted` EXTRA workers on top of the main + pre-analysis
+    // handles (up to 6 Stockfish instances), which can OOM/reload Safari
+    // on a school iPad. Touch/weak devices get 2 lanes, desktop 3.
+    const cap = WEAK_DEVICE ? 2 : 3;
     const wanted = sfLabel.startsWith('Stockfish 19')
-      ? Math.min(4, Math.max(1, cores)) : Math.min(2, Math.max(1, cores));
-    if (wanted <= 1) { analysisPool = [sfHandle]; return analysisPool; }
+      ? Math.min(cap, Math.max(1, cores)) : Math.min(2, Math.max(1, cores));
+    if (wanted <= 1 || sfHandle.dead) { analysisPool = sfHandle.dead ? [] : [sfHandle]; return analysisPool; }
     const workers = await Promise.all(
-      Array.from({ length: wanted }, () => tryStockfishEngine(engine)));
+      Array.from({ length: wanted - 1 }, () => tryStockfishEngine(engine, 3000)));
     const handles = workers.filter(Boolean).map(w => makeSfHandle(w, engine.label, 16));
-    analysisPool = handles.length ? handles : [sfHandle];
+    analysisPool = [sfHandle, ...handles];
     return analysisPool;
   })();
   try { return await analysisPoolPromise; }
@@ -2255,9 +2315,9 @@ function terminalResult(fen, source) {
   } catch (e) {}
   return null;
 }
-const REVIEW_DEPTH = 14; // one fixed depth for every review/explore position
+const REVIEW_DEPTH = WEAK_DEVICE ? 11 : 13; // one fixed depth per device for every review/explore position (was 14: too slow on school iPads; cache key includes depth, re-runs on same device identical)
 /* Persistent eval cache: same key (position + engine + exact depth), so a
-   cached result is by construction the identical depth-14 result a fresh
+   cached result is by construction the identical fixed-depth result a fresh
    search would return. Survives reloads, making re-review instant. */
 const ANALYSIS_CACHE_LS = 'muse-chess-analysis-cache-v1';
 const ANALYSIS_CACHE_MAX = 1500;
@@ -2327,7 +2387,7 @@ async function analyseFenWith(handle, fen, depth, movetime, forceDeep) {
     if (hit) return hit;
   }
   let r = terminalResult(fen, label);
-  if (!r && handle) r = await handle.analyse(fen, depth, movetime);
+  if (!r && handle && !handle.dead) r = await handle.analyse(fen, depth, movetime);
   if (!r) {
     r = builtInAnalyse(fen);
     await new Promise(res => setTimeout(res, 0)); // yield: built-in runs on main thread
@@ -2344,12 +2404,40 @@ function builtInAnalyse(fen) {
     cpWhite: null, mateWhite: c.turn() === 'w' ? -1 : 1, bestUci: null, pvUci: [], secondCpWhite: null, secondMateWhite: null };
   if (c.isDraw() || c.isStalemate() || c.isInsufficientMaterial())
     return { source: 'built-in Muse engine', depth: 0, cpWhite: 0, mateWhite: null, bestUci: null, pvUci: [], secondCpWhite: null, secondMateWhite: null };
+  // Exact best + second-best (all classification needs), with root
+  // alpha-pruning: once two exact scores exist, later moves only need to
+  // prove they beat the current second-best; fail-low bounds are enough
+  // for the rest, and anything that beats it is re-searched exactly.
+  // Static-eval ordering first makes the pruning bite. Same depth (3 ply)
+  // and same exact top-2 as a full search, a fraction of the time --
+  // the old full-window search of every root move was the main reason a
+  // blocked-Stockfish review took ~40s+ for a 20-move game.
+  const moverSign = c.turn() === 'w' ? 1 : -1;
+  const fast = fastMoves(c);
+  const rootMoves = fast || orderedMovesFor(c);
+  const roots = rootMoves.map(m => {
+    if (fast) c._makeMove(m); else c.move(m);
+    const quick = moverSign * evaluateFast(c);
+    if (fast) c._undoMove(); else c.undo();
+    return { m, quick };
+  }).sort((a, b) => b.quick - a.quick);
   const scored = [];
-  for (const m of orderedMovesFor(c)) {
-    c.move(m);
-    const s = -negamaxFor(c, 2, -Infinity, Infinity, 1); // mover perspective
-    c.undo();
-    scored.push({ m, s });
+  let bestScore = -Infinity, secondScore = -Infinity;
+  for (const { m } of roots) {
+    if (fast) c._makeMove(m); else c.move(m);
+    let s;
+    if (secondScore === -Infinity) {
+      s = -negamaxFor(c, 2, -Infinity, Infinity, 1);
+    } else {
+      s = -negamaxFor(c, 2, -Infinity, -secondScore, 1);
+      if (s > secondScore) s = -negamaxFor(c, 2, -Infinity, Infinity, 1);
+    }
+    if (fast) c._undoMove(); else c.undo();
+    scored.push({ m: fast
+      ? { from: square88(m.from), to: square88(m.to), promotion: m.promotion }
+      : m, s });
+    if (s > bestScore) { secondScore = bestScore; bestScore = s; }
+    else if (s > secondScore) secondScore = s;
   }
   scored.sort((a, b) => b.s - a.s);
   const toWhite = s => c.turn() === 'w' ? s : -s;
@@ -2363,8 +2451,16 @@ function builtInAnalyse(fen) {
 }
 
 async function analyseFen(fen, depth, movetime, forceDeep) {
+  // Cache first: exploring a reviewed/cached position must not wait for
+  // Stockfish to (re)load at all.
+  if (!forceDeep) {
+    for (const label of ['Stockfish 19 Lite', 'Stockfish 10', 'built-in Muse engine']) {
+      const hit = cachedAnalysis(fen, depth, label);
+      if (hit) return hit;
+    }
+  }
   const ok = await initStockfish();
-  return analyseFenWith(ok ? sfHandle : null, fen, depth, movetime, forceDeep);
+  return analyseFenWith(ok && sfHandle && !sfHandle.dead ? sfHandle : null, fen, depth, movetime, forceDeep);
 }
 
 /* Incremental pre-analysis: positions are analysed at the same fixed
@@ -2425,6 +2521,13 @@ async function runPreanalysis() {
     const fen = preQueue[0];
     const handle = await ensurePreHandle();
     if (!preanalysisAllowed() || analysis.reviewing) return;
+    if (!handle || handle.dead) {
+      // No Stockfish (blocked CDN): pre-analysing with the main-thread
+      // built-in engine would jank the live game. Leave positions for
+      // Game Review, which shows progress while it works.
+      clearPreanalysis();
+      return;
+    }
     await analyseFenWith(handle, fen, REVIEW_DEPTH, 0, false);
     preQueue.shift();
     preQueued.delete(fen.split(' ').slice(0, 4).join(' '));
@@ -2790,7 +2893,7 @@ async function botMove(bot) {
   const book = botBookMove(bot);
   if (book) return book;
   const ok = await initStockfish();
-  if (ok) {
+  if (ok && sfHandle && !sfHandle.dead) {
     const fen = chess.fen();
     const uci = await sfHandle.enqueue(async () => {
       const lines = {};
@@ -3849,6 +3952,14 @@ async function startReview() {
   $('reviewProgressWrap').classList.remove('hidden');
   $('analysisSummary').classList.add('hidden');
   render();
+  // Paint progress IMMEDIATELY, before cache/engine loading: the old flow
+  // awaited Stockfish (up to 14s on a blocked network) with a stale
+  // "Analysing…" label and 0% bar, so review looked like it never loaded.
+  $('reviewProgress').style.width = '2%';
+  $('reviewProgressText').textContent = 'Opening review — loading engine\u2026';
+  $('analysisEngineNote').textContent = 'Loading analysis engine\u2026 if Stockfish is blocked on this network, the built-in Muse engine takes over automatically.';
+  await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+  if (analysis.cancel) { analysis.reviewing = false; return; }
   const total = analysis.fens.length;
   const sans = analysis.moves.map(m => m.san);
   const opening = detectOpening(sans);
@@ -3859,7 +3970,7 @@ async function startReview() {
   // Classes/accuracy/badge/stats are then computed ONCE from these stored
   // results in computeClasses() -- identical on every re-run.
   // Fast path: if every position is already in the persistent cache under
-  // one engine, reuse those exact depth-14 results and skip loading
+  // one engine, reuse those exact fixed-depth results and skip loading
   // Stockfish entirely -- re-review is instant and identical. This applies
   // to online games too (their positions were queued at game end).
   loadAnalysisCache();
@@ -3869,7 +3980,15 @@ async function startReview() {
     const rs = analysis.fens.map(f => cachedAnalysis(f, REVIEW_DEPTH, label));
     if (rs.every(Boolean)) { cachedAll = rs; break; }
   }
+  if (!cachedAll) $('reviewProgressText').textContent = 'Loading engine\u2026 (built-in fallback if Stockfish is blocked)';
   const pool = cachedAll ? [] : await ensureAnalysisPool();
+  if (analysis.cancel) {
+    analysis.reviewing = false;
+    $('cancelReviewBtn').classList.add('hidden');
+    $('startReviewBtn').disabled = false;
+    $('reviewProgressWrap').classList.add('hidden');
+    render(); return;
+  }
   const lanes = Math.max(1, pool.length);
   const startedAt = Date.now();
   let lastBoardPaint = 0, etaDone = 0, etaTotal = total;
@@ -5015,7 +5134,7 @@ window.__museChess = { FRIEND_BOTS, botBookMove, botThinkMs, startBotGame, get a
   positionKeyFromFen, countRepetitions, drawClaimState, hasMatingMaterial, timeoutResult, runWorkerPool, claimDraw, currentDrawState, loadLessonPosition,
   PUZZLES, puzzle, puzzleAttempt, botCalibration, botPickMove, botBandOf, startPuzzle, loadPuzzle, filteredPuzzles, editor, editorFen, editorFromFen, validateCustomFen, startCustomGame, setMode,
   get customStartFen(){return customStartFen;}, applyState, sendState, navReview, setReviewView, exitAnalysis, requestUndo, applyUndoPlies, setPremove, clearPremove, tryExecutePremove, canPremove, premoveTargets, get premove(){return premove;}, PREMOVE_COST_MS, get clocks(){return clocks;}, botPurposeWeight, REVIEW_DEPTH, handleNet, get moveHistory(){return moveHistory;},
-  analysisCache, cachedAnalysis, loadAnalysisCache, queuePreanalysis, queueGamePreanalysis,
+  analysisCache, cachedAnalysis, loadAnalysisCache, queuePreanalysis, queueGamePreanalysis, WEAK_DEVICE, builtInAnalyse,
   get preQueueLength(){return preQueue.length;}, get gameOver(){return gameOver;}, endGame };
 </script>
 </body>
