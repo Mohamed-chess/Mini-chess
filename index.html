@@ -142,7 +142,9 @@
   .promoBtn .piece{width:100%;aspect-ratio:1/1}
   .promoBtn:active{background:var(--gold)}
 
-  .side-tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:12px;background:#1f1d1b;padding:5px;border-radius:12px}
+  .side-tabs{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-bottom:12px;background:#1f1d1b;padding:5px;border-radius:12px}
+  .minecraft-link{display:block;text-align:center;background:#5b8c3e;color:#fff;font-weight:900;text-decoration:none;border-radius:12px;padding:14px 10px;margin:14px 0;box-shadow:0 3px 0 #3e6229}
+  .minecraft-link:hover{background:#6aa34a}
   .side-tab{border:0;background:transparent;color:#c9c3b8;border-radius:9px;padding:9px 2px;font-weight:800;font-size:12.5px;cursor:pointer}
   .side-tab.active{background:#81b64c;color:#fff}
   .controls-card .tab{background:#33302c;border-color:#45413c;color:#e8e4dc}
@@ -391,6 +393,7 @@
       <button class="side-tab" data-side="analysis" role="tab">Analysis</button>
       <button class="side-tab" data-side="chat" role="tab">Chat</button>
       <button class="side-tab" data-side="learn" role="tab">Learn</button>
+      <button class="side-tab" data-side="minecraft" role="tab">Minecraft</button>
     </div>
     <div id="side-play">
     <div class="tabs" role="tablist">
@@ -899,6 +902,12 @@
       </details>
     </div>
 
+    <div id="side-minecraft" class="hidden">
+      <h2>Minecraft Classic</h2>
+      <p class="hint">Play the official free Minecraft Classic in your browser &mdash; no download, no account. It opens in a new tab on Mojang&rsquo;s site; it isn&rsquo;t embedded here.</p>
+      <a class="minecraft-link" href="https://classic.minecraft.net/" target="_blank" rel="noopener noreferrer">&#9654; Play Minecraft Classic in browser</a>
+      <p class="hint">classic.minecraft.net &mdash; the original 2009 creative version. Build with blocks, fly around, and share your world link with friends. Best with a keyboard and mouse.</p>
+    </div>
 
   </section>
 </main>
@@ -3641,7 +3650,7 @@ function snapshotGame() {
 }
 function showSide(name) {
   document.querySelectorAll('.side-tab').forEach(t => t.classList.toggle('active', t.dataset.side === name));
-  for (const n of ['play', 'moves', 'analysis', 'chat', 'learn'])
+  for (const n of ['play', 'moves', 'analysis', 'chat', 'learn', 'minecraft'])
     $('side-' + n).classList.toggle('hidden', n !== name);
 }
 document.querySelectorAll('.side-tab').forEach(t =>

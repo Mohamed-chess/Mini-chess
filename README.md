@@ -76,8 +76,8 @@ Built by Mohamed. Muse is his Jarvis; this is Muse's board.
   picker).
 - **Desktop-first layout** (Mohamed plays on desktop): big board taking most
   of the viewport height, vertical evaluation bar beside it, and a dark
-  right-hand sidebar with **Play / Moves / Analysis / Chat / Learn**
-  tabs, in the
+  right-hand sidebar with **Play / Moves / Analysis / Chat / Learn /
+  Minecraft** tabs, in the
   style of classic chess sites. Still usable on mobile, where it stacks.
 
 
@@ -122,6 +122,13 @@ site asks for confirmation first, and confirming during a friend game
 leaves that game and switches to Local 2P. The page title and meta
 description describe the educational purpose accurately:
 "Muse Chess — Learn Chess, Play Friends & Analyse Games with Stockfish".
+
+## Minecraft tab
+
+The **Minecraft** tab links to the official free browser version,
+[Minecraft Classic](https://classic.minecraft.net/), which opens in a new
+tab. It is a link only — nothing is embedded or preloaded, so the
+school-proof initial page load is unchanged.
 
 ## Game Review & analysis (free, open source)
 
