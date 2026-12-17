@@ -345,3 +345,11 @@ browser windows/tabs, create a game in one, join with the code in the other.
 - Opening detection covers common lines only (small built-in table), and
   Brilliant/Great detection is a documented heuristic, not Chess.com's
   proprietary algorithm — classifications will differ in edge cases.
+
+## Visit counter
+
+Footer shows total visits via the free Abacus counter API
+(`abacus.jasoncameron.dev`, namespace `muse-chess-mohamed/visits`),
+incremented once per browser session on the live site (preview only
+reads). If the API is blocked or slow, the counter hides itself and
+the site works as normal. Counts start from when the counter was added.

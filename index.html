@@ -908,6 +908,7 @@
   Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19 Lite</a> (Stockfish 19, GPL-3.0, single-threaded WASM, no COOP/COEP headers needed) loaded from CDN when available, otherwise Stockfish 10, otherwise a small built-in engine in this page. The engine pill always names the engine actually running.
   Friend games use <a href="https://www.metered.ca/realtime-messaging">Metered Realtime Messaging</a>; moves travel through its secure relay.
   Pieces: cburnett set by Colin M.L. Burnett (GPLv2+ / BSD / GFDL), via Lichess, embedded inline. Game Review analysis is free and runs locally with Stockfish; classification/accuracy formulas are documented in the README. Desktop-first layout inspired by classic chess-site sidebars. Not affiliated with Chess.com or Lichess; no Chess.com assets, logos or text are used. Hosted free on GitHub Pages.
+  <span id="visitCounter" hidden> &middot; <span id="visitCount"></span> visits</span>
 </footer>
 
 <div class="overlay" id="promoOverlay" role="dialog" aria-label="Choose promotion piece">
@@ -5160,6 +5161,30 @@ window.__museChess = { FRIEND_BOTS, botBookMove, botThinkMs, startBotGame, get a
   get customStartFen(){return customStartFen;}, applyState, sendState, navReview, setReviewView, exitAnalysis, requestUndo, applyUndoPlies, setPremove, clearPremove, tryExecutePremove, canPremove, premoveTargets, get premove(){return premove;}, PREMOVE_COST_MS, get clocks(){return clocks;}, botPurposeWeight, REVIEW_DEPTH, handleNet, get moveHistory(){return moveHistory;},
   analysisCache, cachedAnalysis, loadAnalysisCache, queuePreanalysis, queueGamePreanalysis, WEAK_DEVICE, builtInAnalyse,
   get preQueueLength(){return preQueue.length;}, get gameOver(){return gameOver;}, endGame };
+</script>
+<script>
+(function(){
+  try{
+    var el=document.getElementById('visitCounter'), num=document.getElementById('visitCount');
+    if(!el||!num||!window.fetch) return;
+    var isPreview=/\/preview\//.test(location.pathname);
+    var counted=false;
+    try{ counted=sessionStorage.getItem('museChessCounted')==='1'; }catch(e){}
+    var action=(isPreview||counted)?'get':'hit';
+    var ctrl=('AbortController' in window)?new AbortController():null;
+    var timer=ctrl?setTimeout(function(){ctrl.abort();},4000):null;
+    fetch('https://abacus.jasoncameron.dev/'+action+'/muse-chess-mohamed/visits', ctrl?{signal:ctrl.signal}:undefined)
+      .then(function(r){ if(timer)clearTimeout(timer); if(!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function(d){
+        if(d && typeof d.value==='number'){
+          num.textContent=d.value.toLocaleString('en-GB');
+          el.hidden=false;
+          if(action==='hit'){ try{sessionStorage.setItem('museChessCounted','1');}catch(e){} }
+        }
+      })
+      .catch(function(){ if(timer)clearTimeout(timer); el.hidden=true; });
+  }catch(e){}
+})();
 </script>
 </body>
 </html>
