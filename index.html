@@ -142,8 +142,8 @@
   .promoBtn .piece{width:100%;aspect-ratio:1/1}
   .promoBtn:active{background:var(--gold)}
 
-  .side-tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:12px;background:#1f1d1b;padding:5px;border-radius:12px}
-  .side-tab{border:0;background:transparent;color:#c9c3b8;border-radius:9px;padding:9px 2px;font-weight:800;font-size:13.5px;cursor:pointer}
+  .side-tabs{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-bottom:12px;background:#1f1d1b;padding:5px;border-radius:12px}
+  .side-tab{border:0;background:transparent;color:#c9c3b8;border-radius:9px;padding:9px 2px;font-weight:800;font-size:12.5px;cursor:pointer}
   .side-tab.active{background:#81b64c;color:#fff}
   .controls-card .tab{background:#33302c;border-color:#45413c;color:#e8e4dc}
   .controls-card .tab.active{background:#81b64c;border-color:#81b64c;color:#fff}
@@ -260,7 +260,19 @@
   .tech-list{display:grid;gap:8px;margin:10px 0}
   .tech{background:#262421;border:1px solid #3a3733;border-radius:11px;padding:10px}
   .tech b{color:#fff}.tech p{margin:3px 0 0}
-  @media(max-width:560px){.side-tab{font-size:12px;padding:9px 1px}.piece-row{grid-template-columns:48px 1fr}.piece-row .learn-piece{width:44px;height:44px}}
+  @media(max-width:560px){.side-tab{font-size:10.5px;padding:9px 1px}.piece-row{grid-template-columns:48px 1fr}.piece-row .learn-piece{width:44px;height:44px}}
+  .minecraft-education{background:#1f1d1b;border:1px solid #3a3733;border-left:4px solid #81b64c;border-radius:12px;padding:14px}
+  .minecraft-education h2{margin:6px 0 8px;font-size:21px;color:#fff}
+  .minecraft-education p,.minecraft-education li{color:#d8d3c8;line-height:1.55;font-size:14px}
+  .minecraft-education ol{padding-left:21px;margin:8px 0}
+  .minecraft-education li{margin:5px 0}
+  .education-label{display:inline-block;background:#2e4a22;color:#cde8b8;border:1px solid #5d8a37;border-radius:999px;padding:4px 9px;font-size:11px;font-weight:900;letter-spacing:.06em;text-transform:uppercase}
+  .minecraft-actions{display:grid;gap:8px;margin:14px 0 10px}
+  .minecraft-actions a{display:block;text-align:center;text-decoration:none;border-radius:11px;padding:12px;font-weight:900}
+  .minecraft-actions .primary{background:#81b64c;color:#fff;box-shadow:0 3px 0 #5d8a37}
+  .minecraft-actions .secondary{background:#33302c;color:#fff;border:1px solid #4a463f}
+  .minecraft-actions a:hover{filter:brightness(1.08)}
+  .minecraft-note{background:#262421;border:1px dashed #5d8a37;border-radius:10px;padding:10px 12px}
 
   
   #panel-bot .bot-intro{margin:2px 0 12px}
@@ -391,6 +403,7 @@
       <button class="side-tab" data-side="analysis" role="tab">Analysis</button>
       <button class="side-tab" data-side="chat" role="tab">Chat</button>
       <button class="side-tab" data-side="learn" role="tab">Learn</button>
+      <button class="side-tab" data-side="minecraft" role="tab">Minecraft</button>
     </div>
     <div id="side-play">
     <div class="tabs" role="tablist">
@@ -897,6 +910,26 @@
           <p>Not affiliated with Chess.com or Lichess. No Chess.com assets, logos or text are used; the layout is inspired by classic chess-site sidebars, while the lessons and explanations here are written for this project.</p>
         </div>
       </details>
+    </div>
+
+    <div id="side-minecraft" class="hidden">
+      <div class="minecraft-education">
+        <span class="education-label">Educational link</span>
+        <h2>Minecraft Education</h2>
+        <p>Minecraft Education is Microsoft&rsquo;s classroom learning platform for coding, science, maths, history and creative build projects. It is <b>not embedded or played inside Muse Chess</b> &mdash; this tab is a clearly labelled link to the official educational service.</p>
+        <div class="minecraft-actions">
+          <a class="primary" href="https://education.minecraft.net/" target="_blank" rel="noopener noreferrer">Open official Minecraft Education</a>
+          <a class="secondary" href="https://education.minecraft.net/" target="_blank" rel="noopener noreferrer">Download &amp; sign-in information</a>
+        </div>
+        <h3>How to get started</h3>
+        <ol>
+          <li>Open the official Minecraft Education website using the button above.</li>
+          <li>Download and install the Minecraft Education app for your device, or use the version already installed by school.</li>
+          <li>Launch the app and sign in with your <b>school Microsoft account</b>. A personal Microsoft account may not provide access.</li>
+          <li>If sign-in says you need a licence, ask a teacher or school IT administrator whether Minecraft Education is included in the school&rsquo;s Microsoft 365 Education plan.</li>
+        </ol>
+        <p class="minecraft-note"><b>School account/app required:</b> Muse Chess does not collect your Microsoft password and cannot sign you in. The link only loads when you choose to open it, so this page still works on school Wi-Fi with external sites blocked.</p>
+      </div>
     </div>
 
   </section>
@@ -3640,7 +3673,7 @@ function snapshotGame() {
 }
 function showSide(name) {
   document.querySelectorAll('.side-tab').forEach(t => t.classList.toggle('active', t.dataset.side === name));
-  for (const n of ['play', 'moves', 'analysis', 'chat', 'learn'])
+  for (const n of ['play', 'moves', 'analysis', 'chat', 'learn', 'minecraft'])
     $('side-' + n).classList.toggle('hidden', n !== name);
 }
 document.querySelectorAll('.side-tab').forEach(t =>

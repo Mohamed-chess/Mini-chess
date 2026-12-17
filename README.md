@@ -76,7 +76,8 @@ Built by Mohamed. Muse is his Jarvis; this is Muse's board.
   picker).
 - **Desktop-first layout** (Mohamed plays on desktop): big board taking most
   of the viewport height, vertical evaluation bar beside it, and a dark
-  right-hand sidebar with **Play / Moves / Analysis / Chat / Learn** tabs, in the
+  right-hand sidebar with **Play / Moves / Analysis / Chat / Learn / Minecraft**
+  tabs, in the
   style of classic chess sites. Still usable on mobile, where it stacks.
 
 
@@ -121,6 +122,16 @@ site asks for confirmation first, and confirming during a friend game
 leaves that game and switches to Local 2P. The page title and meta
 description describe the educational purpose accurately:
 "Muse Chess — Learn Chess, Play Friends & Analyse Games with Stockfish".
+
+## Minecraft Education link
+
+The **Minecraft** tab is a clearly labelled educational link panel. It does
+not embed or run Minecraft Education inside Muse Chess. Its buttons open the
+official Minecraft Education website (https://education.minecraft.net/) in a
+new tab for download and sign-in information. Minecraft Education requires
+its own app and normally a school Microsoft account/licence; Muse Chess does
+not collect Microsoft credentials. The link is not loaded until clicked, so
+the chess site's school-proof initial load is unchanged.
 
 ## Game Review & analysis (free, open source)
 
